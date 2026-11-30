@@ -57,7 +57,7 @@ export const createOptions = z
       .int()
       .positive()
       .describe(
-        'Amount in the currency’s minor units. For recurring requests, the spending limit per period',
+        'Amount in Stripe API units (USD 12.34 = 1234; ISK 1,234 = 123400; JPY 1,234 = 1234). ISK and UGX spend request amounts must be divisible by 100. For recurring requests, the spending limit per period',
       ),
     currency: z
       .string()
@@ -88,13 +88,13 @@ export const createOptions = z
       .array(z.union([z.string(), z.record(z.string(), z.unknown())]))
       .default([])
       .describe(
-        'Line item (repeatable, key:value format). unit_amount uses the currency’s minor units. Keys: name (required), quantity, unit_amount, description, sku, url, image_url, product_url. Example: "name:Shoes,unit_amount:5000,quantity:2"',
+        'Line item (repeatable, key:value format). unit_amount uses Stripe API units (USD 12.34 = 1234; ISK 1,234 = 123400; JPY 1,234 = 1234). Keys: name (required), quantity, unit_amount, description, sku, url, image_url, product_url. Example: "name:Shoes,unit_amount:5000,quantity:2"',
       ),
     total: z
       .array(z.union([z.string(), z.record(z.string(), z.unknown())]))
       .default([])
       .describe(
-        'Total (repeatable, key:value format). amount uses the currency’s minor units. Keys: type (required; one of: subtotal, tax, total, items_base_amount, items_discount, discount, fulfillment, shipping, fee, gift_wrap, tip, store_credit), display_text (required), amount (required). Example: "type:total,display_text:Total,amount:5000"',
+        'Total (repeatable, key:value format). amount uses Stripe API units (USD 12.34 = 1234; ISK 1,234 = 123400; JPY 1,234 = 1234). Keys: type (required; one of: subtotal, tax, total, items_base_amount, items_discount, discount, fulfillment, shipping, fee, gift_wrap, tip, store_credit), display_text (required), amount (required). Example: "type:total,display_text:Total,amount:5000"',
       ),
     requestApproval: z
       .boolean()
@@ -244,7 +244,9 @@ export const updateOptions = z.object({
   amount: z.coerce
     .number()
     .optional()
-    .describe('Amount in the currency’s minor units'),
+    .describe(
+      'Amount in Stripe API units (USD 12.34 = 1234; ISK 1,234 = 123400; JPY 1,234 = 1234). ISK and UGX spend request amounts must be divisible by 100.',
+    ),
   merchantUrl: z.string().optional().describe('Merchant URL'),
   profileId: z.string().optional().describe('Profile ID'),
   merchantId: z.string().optional().describe('Merchant ID'),
@@ -253,13 +255,13 @@ export const updateOptions = z.object({
     .array(z.union([z.string(), z.record(z.string(), z.unknown())]))
     .default([])
     .describe(
-      'Line item (repeatable, key:value format). unit_amount uses the currency’s minor units. Keys: name (required), quantity, unit_amount, description, sku, url, image_url, product_url. Example: "name:Shoes,unit_amount:5000,quantity:2"',
+      'Line item (repeatable, key:value format). unit_amount uses Stripe API units (USD 12.34 = 1234; ISK 1,234 = 123400; JPY 1,234 = 1234). Keys: name (required), quantity, unit_amount, description, sku, url, image_url, product_url. Example: "name:Shoes,unit_amount:5000,quantity:2"',
     ),
   total: z
     .array(z.union([z.string(), z.record(z.string(), z.unknown())]))
     .default([])
     .describe(
-      'Total (repeatable, key:value format). amount uses the currency’s minor units. Keys: type (required; one of: subtotal, tax, total, items_base_amount, items_discount, discount, fulfillment, shipping, fee, gift_wrap, tip, store_credit), display_text (required), amount (required). Example: "type:total,display_text:Total,amount:5000"',
+      'Total (repeatable, key:value format). amount uses Stripe API units (USD 12.34 = 1234; ISK 1,234 = 123400; JPY 1,234 = 1234). Keys: type (required; one of: subtotal, tax, total, items_base_amount, items_discount, discount, fulfillment, shipping, fee, gift_wrap, tip, store_credit), display_text (required), amount (required). Example: "type:total,display_text:Total,amount:5000"',
     ),
   approve: z
     .boolean()

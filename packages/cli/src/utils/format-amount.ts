@@ -19,3 +19,14 @@ export function formatAmount(amount: number, currency: string): string {
     return `${amount} ${currency}`;
   }
 }
+
+export function formatSpendRequestAmount(
+  amount: number,
+  currency: string,
+): string {
+  const code = currency.toLowerCase();
+  return formatAmount(
+    code === 'isk' || code === 'ugx' ? amount / 100 : amount,
+    currency,
+  );
+}

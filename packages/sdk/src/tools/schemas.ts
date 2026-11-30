@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { REPORT_OUTCOMES, REPORT_TAGS } from '../resources/interfaces';
 
 const id = z.string().min(1);
-const money = z
-  .number()
-  .int()
-  .describe('Amount in the currency’s minor units.');
+const stripeUnits =
+  'Amount in Stripe API units (USD 12.34 = 1234; ISK 1,234 = 123400; JPY 1,234 = 1234).';
+const spendRequestUnits = `${stripeUnits} ISK and UGX spend request amounts must be divisible by 100.`;
+const money = z.number().int().describe(stripeUnits);
 const total = z.strictObject({
   type: z.string(),
   display_text: z.string(),
@@ -128,7 +128,7 @@ export const linkToolSchemas = {
           .positive()
           .max(500000)
           .describe(
-            'Amount in the currency’s minor units. For recurring requests, including shared payment tokens, the spending limit per period. The available spending amount resets to this limit each new period.',
+            `${spendRequestUnits} For recurring requests, including shared payment tokens, the spending limit per period. The available spending amount resets to this limit each new period.`,
           ),
         currency: z
           .string()
@@ -240,7 +240,7 @@ export const linkToolSchemas = {
   updateSpendRequest: z.strictObject({
     id,
     payment_details: id.optional(),
-    amount: money.positive().max(500000).optional(),
+    amount: money.positive().max(500000).optional().describe(spendRequestUnits),
     currency: z.string().length(3).optional(),
     merchant_url: z.url().optional(),
     profile_id: id.optional(),

@@ -103,12 +103,14 @@ describe('spend-request', () => {
   });
 
   it.each([
-    { currency: 'jpy', formatted: '¥100' },
-    { currency: 'usd', formatted: '$1.00' },
+    { amount: 100, currency: 'jpy', formatted: '¥100' },
+    { amount: 100, currency: 'usd', formatted: '$1.00' },
+    { amount: 123400, currency: 'isk', formatted: 'ISK 1,234' },
+    { amount: 123400, currency: 'ugx', formatted: 'UGX 1,234' },
   ])(
-    'lists 100 minor units in $currency as $formatted',
-    async ({ currency, formatted }) => {
-      const request = makeSpendRequest({ amount: 100, currency });
+    'lists $amount Stripe API units in $currency as $formatted',
+    async ({ amount, currency, formatted }) => {
+      const request = makeSpendRequest({ amount, currency });
       const repository = sanitizeResource({
         list: vi.fn(async () => [request]),
       } as unknown as ISpendRequestResource);
