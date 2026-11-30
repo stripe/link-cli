@@ -5484,6 +5484,10 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           ],
           continue_url: 'https://bank.example/verify?token=test-challenge',
         },
+        {
+          status: 'requires_escalation',
+          messages: [{ code: 'requires_3ds' }],
+        },
       ])(
         'returns the completion API response with status $status without monitoring payment',
         async (response) => {

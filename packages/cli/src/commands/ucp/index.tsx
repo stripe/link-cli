@@ -266,7 +266,9 @@ export function createUcpCli(
       }
 
       const result = await repository.completeCheckout(id, params);
-      return c.formatExplicit ? result : agentCheckout(result, params.business);
+      return c.formatExplicit
+        ? result
+        : agentCheckout(result, params.business, 'complete');
     },
   });
 
@@ -359,7 +361,9 @@ export function createUcpCli(
       }
       const business = c.options.business;
       const result = await repository.retrieveCheckout(id, { business });
-      return c.formatExplicit ? result : agentCheckout(result, business);
+      return c.formatExplicit
+        ? result
+        : agentCheckout(result, business, 'retrieve');
     },
   });
 

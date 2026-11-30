@@ -3,7 +3,7 @@ import { Box, Text } from 'ink';
 import type React from 'react';
 import { formatCommandSuggestion } from '../../utils/command-continuation';
 import { formatAmount as formatCurrencyAmount } from '../../utils/format-amount';
-import { bankVerification } from './bank-verification';
+import type { bankVerification } from './bank-verification';
 import {
   CheckoutBuyer,
   CheckoutFulfillment,
@@ -20,15 +20,14 @@ function formatAmount(
 
 interface CheckoutSummaryProps {
   checkout: UcpCheckout;
-  business?: string;
+  verification?: ReturnType<typeof bankVerification>;
 }
 
 /** Shared presentational summary of a UCP checkout session. */
 export const CheckoutSummary: React.FC<CheckoutSummaryProps> = ({
   checkout,
-  business,
+  verification,
 }) => {
-  const verification = business && bankVerification(checkout, business);
   const total = checkout.totals?.find(
     (entry) => entry.type === 'total',
   )?.amount;
@@ -66,10 +65,12 @@ export const CheckoutSummary: React.FC<CheckoutSummaryProps> = ({
               Bank verification link for the buyer: {verification.link}
             </Text>
           )}
-          <Text>
-            {verification._next.command && 'link-cli '}
-            {formatCommandSuggestion(verification._next)}
-          </Text>
+          {verification._next && (
+            <Text>
+              {verification._next.command && 'link-cli '}
+              {formatCommandSuggestion(verification._next)}
+            </Text>
+          )}
         </Box>
       ) : (
         checkout.continue_url && <Text>Continue: {checkout.continue_url}</Text>

@@ -8,6 +8,7 @@ import Spinner from 'ink-spinner';
 import type React from 'react';
 import { useCallback } from 'react';
 import { useAsyncAction } from '../../hooks/use-async-action';
+import { bankVerification } from './bank-verification';
 import { CheckoutSummary } from './checkout-summary';
 
 interface CheckoutCompleteProps {
@@ -57,7 +58,12 @@ export const CheckoutComplete: React.FC<CheckoutCompleteProps> = ({
   return (
     <Box flexDirection="column">
       <Text color="green">✓ Checkout completion response received</Text>
-      {data && <CheckoutSummary checkout={data} business={params.business} />}
+      {data && (
+        <CheckoutSummary
+          checkout={data}
+          verification={bankVerification(data, params.business, 'complete')}
+        />
+      )}
     </Box>
   );
 };
