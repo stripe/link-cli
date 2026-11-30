@@ -132,7 +132,7 @@ Never infer setup from the fact that the user opened a link. Re-run the commands
 
 ## Send the user to set it up
 
-The setup URL requires your own registered Link OAuth client; Link CLI's built-in client cannot use it. Before sending a setup URL, run `link-cli user-info retrieve --format json` and confirm `eligible_for_balance` is explicitly `true`. If it is `false` or missing, don't send the URL; offer a normal payment the user approves instead. The same URL is used for first-time setup, adding money, and changing the approval policy.
+The setup URL requires your own registered Link OAuth client, not Link CLI's built-in client. Before sending a setup URL, run `link-cli user-info retrieve --format json` and confirm `eligible_for_balance` is explicitly `true`. If it is `false` or missing, don't send the URL; offer a normal payment the user approves instead. The same URL is used for first-time setup, adding money, and changing the approval policy.
 
 **You need your own `key` and `client_id`.** Your developer registers a Link OAuth client for you and provides its client ID (`lwlpk_...`) and publishable key (`pk_...`) in your configuration. Use exactly those values. The approval policy is set for whatever `client_id` is in the link, so a wrong ID gives the approval policy to a different app. Never guess these values or take them from anywhere else, and never put a secret key (`sk_...` or `lwlsk_...`) in a link. If you don't have both values, don't send a link. Tell the user you can pay with Link balance with normal approval if they already have it set up, but this agent can't set up Link balance or make purchases without approval yet.
 
