@@ -3,7 +3,9 @@ import type {
   ISpendRequestResource,
   MppDecodeResult,
 } from '@stripe/link-sdk';
+import { Link } from '@stripe/link-sdk';
 import { render } from 'ink-testing-library';
+import { Challenge } from 'mppx';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildUserAgent } from '../../utils/user-agent';
 import { buildHeaders, MppPay, runMppPayFullFlow } from './pay';
@@ -67,6 +69,38 @@ describe('buildHeaders', () => {
 });
 
 describe('runMppPayFullFlow', () => {
+  it('rejects a relayed realm before creating a spend request', async () => {
+    const repository = approvedRepository();
+    const response = new Response('payment required', {
+      status: 402,
+      headers: {
+        'www-authenticate': Challenge.serialize({
+          id: 'ch_test',
+          realm: 'other.example',
+          method: 'stripe',
+          intent: 'charge',
+          request: {
+            amount: '1000',
+            currency: 'usd',
+            decimals: 2,
+            networkId: 'net_001',
+            paymentMethodTypes: ['card'],
+          },
+        }),
+      },
+    });
+    const fetch = vi.fn().mockResolvedValueOnce(response);
+    const sdk = new Link({ accessToken: 'test_token', fetch });
+
+    await expect(
+      runFullFlow(repository, 1000, false, false, sdk.mpp),
+    ).rejects.toThrow(/realm does not match the response host/);
+    expect(repository.create).not.toHaveBeenCalled();
+    expect(repository.retrieve).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(response.bodyUsed).toBe(true);
+  });
+
   it.each([
     { approve: false, useApprovalPolicy: false },
     { approve: true, useApprovalPolicy: false },

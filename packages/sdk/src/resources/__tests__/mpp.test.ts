@@ -116,6 +116,70 @@ describe('decodeMppChallenges', () => {
 });
 
 describe('MppResource#decode', () => {
+  it.each(['charge', 'session'] as const)(
+    'rejects relayed %s offers, including an unauthorized second offer',
+    async (intent) => {
+      for (const header of [
+        challengeWith({ intent }),
+        `${challengeWith({ realm: 'relay.example', intent })}, ${challengeWith({ intent })}`,
+      ]) {
+        const response = challengeResponse(header);
+        const fetch = vi.fn().mockResolvedValueOnce(response);
+        await expect(
+          resource(fetch).decode({ url: 'https://relay.example/pay' }),
+        ).rejects.toThrow(/realm does not match the response host/);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(response.bodyUsed).toBe(true);
+        expect(
+          new Headers(fetch.mock.calls[0]![1]?.headers).has('authorization'),
+        ).toBe(false);
+      }
+    },
+  );
+
+  it.each([
+    ['MERCHANT.EXAMPLE', 'https://merchant.example:8443/pay'],
+    ['bücher.example', 'https://xn--bcher-kva.example/pay'],
+    ['xn--bcher-kva.example', 'https://bücher.example/pay'],
+    ['localhost', 'http://localhost:8080/pay'],
+    ['127.0.0.1', 'http://127.0.0.1:8080/pay'],
+    ['[::1]', 'http://[::1]:8080/pay'],
+  ])('accepts canonical host realm %s for %s', async (realm, url) => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(challengeResponse(challengeWith({ realm })));
+    await expect(resource(fetch).decode({ url })).resolves.toMatchObject({
+      payment_required: true,
+    });
+  });
+
+  it.each([
+    '',
+    'example',
+    '.merchant.example',
+    '*.merchant.example',
+    'merchant.example.relay.example',
+    'https://merchant.example',
+    'merchant.example/path',
+    'merchant.example:443',
+    'merchant.example@relay.example',
+    'merchant.example?query',
+    'merchant.example#fragment',
+    'merchant%2eexample',
+    ' merchant.example',
+    'merchant.example.',
+    'bad..example',
+    '-bad.example',
+  ])('rejects ambiguous or unrelated realm %s', async (realm) => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(challengeResponse(challengeWith({ realm })));
+    await expect(
+      resource(fetch).decode({ url: 'https://merchant.example/pay' }),
+    ).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('returns parsed challenges for a supported 402', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(challengeResponse());
     const decoded = await resource(fetch).decode({
@@ -164,6 +228,24 @@ describe('MppResource#decode', () => {
     expect(decoded).not.toHaveProperty('request.headers.authorization');
   });
 
+  it('binds the realm to the final response host, not the initial host', async () => {
+    const response = challengeResponse();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: 'https://relay.example/pay' },
+        }),
+      )
+      .mockResolvedValueOnce(response);
+    await expect(
+      resource(fetch).decode({ url: 'https://merchant.example/start' }),
+    ).rejects.toThrow(/realm does not match the response host/);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(response.bodyUsed).toBe(true);
+  });
+
   it('rejects HTTPS downgrade redirects', async () => {
     const redirected = new Response('redirect', {
       status: 302,
@@ -193,6 +275,76 @@ describe('MppResource#decode', () => {
 });
 
 describe('MppResource#pay', () => {
+  it.each(
+    (['charge', 'session'] as const).flatMap((intent) =>
+      [true, false].map((withApproval) => ({ intent, withApproval })),
+    ),
+  )(
+    'rejects a relayed $intent before token retrieval (approval=$withApproval)',
+    async ({ intent, withApproval }) => {
+      const header = challengeWith({ intent });
+      const response = challengeResponse(header);
+      const fetch = vi.fn().mockResolvedValueOnce(response);
+      const retrieve = vi.fn().mockResolvedValue(approvedSpendRequest());
+      const promise = resource(fetch, {
+        retrieve,
+      } as unknown as ISpendRequestResource).pay(
+        { url: 'https://relay.example/pay' },
+        {
+          spendRequestId: 'lsrq_123',
+          ...(withApproval && { approvedChallenge: header }),
+        },
+      );
+      await expect(promise).rejects.toThrow(
+        /realm does not match the response host/,
+      );
+      await expect(promise).rejects.not.toThrow(/spt_test_123|Payment /);
+      expect(retrieve).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(response.bodyUsed).toBe(true);
+      expect(
+        new Headers(fetch.mock.calls[0]![1]?.headers).has('authorization'),
+      ).toBe(false);
+    },
+  );
+
+  it.each(
+    (['charge', 'session'] as const).flatMap((intent) =>
+      [true, false].map((withApproval) => ({ intent, withApproval })),
+    ),
+  )(
+    'rejects an unauthorized refreshed $intent realm (approval=$withApproval)',
+    async ({ intent, withApproval }) => {
+      const refreshed = challengeResponse(
+        challengeWith({ intent, realm: 'other.example' }),
+      );
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(challengeResponse(challengeWith({ intent })))
+        .mockResolvedValueOnce(refreshed);
+      const retrieve = vi.fn();
+      const mpp = resource(fetch, {
+        retrieve,
+      } as unknown as ISpendRequestResource);
+      const request = { url: 'https://merchant.example/pay' };
+      const decoded = await mpp.decode(request);
+      if (!decoded.payment_required) throw new Error('Expected a challenge');
+      await expect(
+        mpp.pay(decoded.request, {
+          spendRequestId: 'lsrq_123',
+          ...(withApproval && { approvedChallenge: decoded.www_authenticate }),
+        }),
+      ).rejects.toThrow(
+        withApproval
+          ? /challenge changed after approval/
+          : /realm does not match the response host/,
+      );
+      expect(retrieve).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(refreshed.bodyUsed).toBe(true);
+    },
+  );
+
   it('signs and submits a stripe charge with a shared payment token', async () => {
     const fetch = vi
       .fn()
