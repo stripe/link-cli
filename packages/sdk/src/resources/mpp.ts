@@ -26,12 +26,18 @@ interface NormalizedMppRequest {
   body: string | undefined;
 }
 
+type PaymentClient = ReturnType<MppResource['createPaymentClient']>;
+type PreparedPayment = NonNullable<
+  Awaited<ReturnType<PaymentClient['prepareRequest']>>['payment']
+>;
+
 interface MppProbeResult {
   url: string;
   method: string;
   headers: Headers;
   body?: string;
   response: Response;
+  payment?: PreparedPayment;
 }
 
 const SPT_RETRIEVAL_DELAYS_MS = [
@@ -266,7 +272,8 @@ export class MppResource implements IMppResource {
         ? undefined
         : getStripeChallenges(options.approvedChallenge)[0];
     // Pin the destination decode resolved: the approved payment never moves.
-    const probe = await this.probe(request, 0);
+    let sharedPaymentToken: string | undefined;
+    const probe = await this.probe(request, 0, () => sharedPaymentToken);
     if (probe.response.status !== 402) {
       return this.readResult(probe.response);
     }
@@ -313,10 +320,10 @@ export class MppResource implements IMppResource {
       throw error;
     }
 
-    const sharedPaymentToken =
+    sharedPaymentToken =
       spendRequest.shared_payment_token?.id ??
       (await this.retrieveSharedPaymentToken(options.spendRequestId));
-    return this.submitPayment(probe, sharedPaymentToken, approvedChallenge);
+    return this.submitPayment(probe, approvedChallenge);
   }
 
   /** Checks terms, not challenge identity, so sellers can rotate challenge IDs between decode and pay. */
@@ -353,9 +360,12 @@ export class MppResource implements IMppResource {
   private async probe(
     options: MppRequest,
     maxRedirects: number,
+    sharedPaymentToken: () => string | undefined = () => undefined,
   ): Promise<MppProbeResult> {
     const initial = normalizeRequest(options);
-    const prepared = await this.createPaymentClient().prepareRequest(
+    const prepared = await this.createPaymentClient(
+      sharedPaymentToken,
+    ).prepareRequest(
       initial.url,
       {
         ...(initial.body !== undefined && { body: initial.body }),
@@ -383,12 +393,14 @@ export class MppResource implements IMppResource {
         ? { body: initial.body }
         : {}),
       response,
+      ...(prepared.payment && { payment: prepared.payment }),
     };
   }
 
-  private createPaymentClient(sharedPaymentToken?: string) {
+  private createPaymentClient(getSharedPaymentToken: () => string | undefined) {
     const stripeCharge = Method.toClient(StripeMethods.charge, {
       async createCredential({ challenge }) {
+        const sharedPaymentToken = getSharedPaymentToken();
         if (!sharedPaymentToken) {
           throw new Error('A shared payment token is required to pay');
         }
@@ -407,6 +419,7 @@ export class MppResource implements IMppResource {
       { ...StripeMethods.charge, intent: 'session' as const },
       {
         async createCredential({ challenge }) {
+          const sharedPaymentToken = getSharedPaymentToken();
           if (!sharedPaymentToken) {
             throw new Error('A shared payment token is required to pay');
           }
@@ -451,19 +464,13 @@ export class MppResource implements IMppResource {
   }
 
   private async submitPayment(
-    challenge: MppProbeResult,
-    sharedPaymentToken: string,
+    probe: MppProbeResult,
     approvedChallenge: StripeChallenge | undefined,
   ): Promise<MppPaymentResult> {
-    const credentialResponse = new Response(null, {
-      status: challenge.response.status,
-      statusText: challenge.response.statusText,
-      headers: challenge.response.headers,
-    });
-    const payment =
-      await this.createPaymentClient(sharedPaymentToken).preparePayment(
-        credentialResponse,
-      );
+    const { payment } = probe;
+    if (!payment) {
+      throw new Error('URL returned 402 but no supported MPP challenge');
+    }
     // Sign only the challenge that was compared, even if mppx selects among
     // several offered challenges differently from our resolver.
     if (
@@ -471,24 +478,12 @@ export class MppResource implements IMppResource {
       comparableChallenge(payment.challenge) !==
         comparableChallenge(approvedChallenge)
     ) {
-      await challenge.response.body?.cancel();
       throw new Error(
         'MPP challenge changed after approval; refusing to use the approved payment credential',
       );
     }
-    const credential = await payment.createCredential();
-    await challenge.response.body?.cancel();
-    const response = await this.fetchImpl(challenge.url, {
-      ...payment.setCredential(
-        {
-          method: challenge.method,
-          headers: challenge.headers,
-          ...(challenge.body !== undefined && { body: challenge.body }),
-        },
-        credential,
-      ),
-      redirect: 'manual',
-    });
+    // mppx replays the probed request with the credential and never follows redirects.
+    const response = await payment.pay();
     if (isRedirectResponse(response)) {
       await response.body?.cancel();
       throw new Error(

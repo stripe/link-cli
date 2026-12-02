@@ -26,6 +26,15 @@ function challengeWith(overrides: Partial<Challenge.Challenge> = {}): string {
   return Challenge.serialize({ ...CHALLENGE, ...overrides });
 }
 
+// mppx sends the paid request as a Request; probes may pass (url, init).
+function sentRequest(
+  fetch: { mock: { calls: unknown[][] } },
+  index: number,
+): Request {
+  const [input, init] = fetch.mock.calls[index] as [RequestInfo, RequestInit?];
+  return new Request(input, init);
+}
+
 function challengeResponse(header = HEADER): Response {
   return new Response('payment required', {
     status: 402,
@@ -206,7 +215,7 @@ describe('MppResource#pay', () => {
       { spendRequestId: 'lsrq_123' },
     );
     expect(result).toMatchObject({ status: 200, body: 'paid' });
-    const headers = new Headers(fetch.mock.calls[1]![1]?.headers);
+    const headers = sentRequest(fetch, 1).headers;
     const credential = Credential.deserialize(headers.get('authorization')!);
     expect(credential.payload).toEqual({ spt: 'spt_test_123' });
   });
@@ -227,7 +236,7 @@ describe('MppResource#pay', () => {
       { spendRequestId: 'lsrq_123' },
     );
 
-    const headers = new Headers(fetch.mock.calls[1]![1]?.headers);
+    const headers = sentRequest(fetch, 1).headers;
     const credential = Credential.deserialize(headers.get('authorization')!);
     expect(credential.payload).toEqual({
       spt: 'spt_test_123',
@@ -255,9 +264,9 @@ describe('MppResource#pay', () => {
         { spendRequestId: 'lsrq_123' },
       ),
     ).rejects.toThrow(/redirect 307/);
-    const headers = new Headers(fetch.mock.calls[1]![1]?.headers);
+    const headers = sentRequest(fetch, 1).headers;
     expect(headers.get('authorization')).toMatch(/^Payment /);
-    expect(fetch.mock.calls[1]![1]?.redirect).toBe('manual');
+    expect(sentRequest(fetch, 1).redirect).toBe('manual');
   });
 
   it('supports stripe session challenges', async () => {
@@ -274,7 +283,7 @@ describe('MppResource#pay', () => {
       { url: 'https://merchant.example/session' },
       { spendRequestId: 'lsrq_123' },
     );
-    const headers = new Headers(fetch.mock.calls[1]![1]?.headers);
+    const headers = sentRequest(fetch, 1).headers;
     const credential = Credential.deserialize(headers.get('authorization')!);
     expect(credential.payload).toEqual({
       action: 'open',
@@ -337,7 +346,7 @@ describe('MppResource#pay', () => {
     expect(challenges[0]?.opaque).not.toBe(challenges[1]?.opaque);
     expect(fetch).toHaveBeenCalledTimes(3);
     const credential = Credential.deserialize(
-      new Headers(fetch.mock.calls[2]?.[1]?.headers).get('authorization') ?? '',
+      sentRequest(fetch, 2).headers.get('authorization') ?? '',
     );
     expect(credential.challenge).toEqual(challenges[1]);
     expect(create).toHaveBeenCalledTimes(1);
@@ -496,7 +505,7 @@ describe('MppResource#pay with an approved challenge', () => {
 
     await expect(payApproved(fetch)).resolves.toMatchObject({ status: 200 });
     const credential = Credential.deserialize(
-      new Headers(fetch.mock.calls[1]![1]?.headers).get('authorization')!,
+      sentRequest(fetch, 1).headers.get('authorization')!,
     );
     expect(credential.challenge.id).toBe('ch_002');
   });
@@ -524,7 +533,7 @@ describe('MppResource#pay with an approved challenge', () => {
         status: 200,
       });
       const credential = Credential.deserialize(
-        new Headers(fetch.mock.calls[1]![1]?.headers).get('authorization')!,
+        sentRequest(fetch, 1).headers.get('authorization')!,
       );
       expect(credential.challenge.id).toBe('ch_002');
     },
@@ -636,9 +645,7 @@ describe('MppResource#pay with an approved challenge', () => {
       ).rejects.toThrow(/challenge changed after approval/);
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(refreshedResponse.bodyUsed).toBe(true);
-      expect(
-        new Headers(fetch.mock.calls[0]![1]?.headers).has('authorization'),
-      ).toBe(false);
+      expect(sentRequest(fetch, 0).headers.has('authorization')).toBe(false);
     },
   );
 
@@ -676,7 +683,7 @@ describe('MppResource#pay with an approved challenge', () => {
     await payApproved(fetch);
 
     const credential = Credential.deserialize(
-      new Headers(fetch.mock.calls[1]![1]?.headers).get('authorization')!,
+      sentRequest(fetch, 1).headers.get('authorization')!,
     );
     expect(credential.challenge.id).toBe('ch_001');
   });
