@@ -197,13 +197,16 @@ function comparableChallenge(challenge: Challenge.Challenge): string {
       typeof meta === 'object' &&
       meta !== null &&
       !Array.isArray(meta) &&
-      '_mppx_nonce' in meta &&
-      typeof meta._mppx_nonce === 'string' &&
+      (('_mpp_nonce' in meta && typeof meta._mpp_nonce === 'string') ||
+        ('_mppx_nonce' in meta && typeof meta._mppx_nonce === 'string')) &&
       Object.values(meta).every((value) => typeof value === 'string')
     ) {
-      // mppx rotates this HMAC-bound nonce on every issuance. Ignore it only
-      // for approval comparison; submit the refreshed challenge unchanged.
-      const { _mppx_nonce, ...comparableMeta } = meta;
+      // mppx rotates this HMAC-bound nonce on every issuance. Its current and
+      // legacy names are ignored only here; submit the refreshed challenge unchanged.
+      const { _mpp_nonce, _mppx_nonce, ...comparableMeta } = meta as Record<
+        string,
+        string
+      >;
       comparison.meta = Object.keys(comparableMeta).length
         ? comparableMeta
         : undefined;

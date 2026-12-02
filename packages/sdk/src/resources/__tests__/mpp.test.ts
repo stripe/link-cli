@@ -501,6 +501,53 @@ describe('MppResource#pay with an approved challenge', () => {
     expect(credential.challenge.id).toBe('ch_002');
   });
 
+  it.each(['_mpp_nonce', '_mppx_nonce'])(
+    'accepts a refreshed challenge with a rotating %s',
+    async (nonceKey) => {
+      const approved = challengeWith({
+        meta: { order: 'one', [nonceKey]: 'old' },
+      });
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          challengeResponse(
+            challengeWith({
+              id: 'ch_002',
+              expires: undefined,
+              meta: { order: 'one', [nonceKey]: 'new' },
+            }),
+          ),
+        )
+        .mockResolvedValueOnce(new Response('paid'));
+
+      await expect(payApproved(fetch, approved)).resolves.toMatchObject({
+        status: 200,
+      });
+      const credential = Credential.deserialize(
+        new Headers(fetch.mock.calls[1]![1]?.headers).get('authorization')!,
+      );
+      expect(credential.challenge.id).toBe('ch_002');
+    },
+  );
+
+  it('rejects changed route metadata alongside a rotating current nonce', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        challengeResponse(
+          challengeWith({ meta: { order: 'two', _mpp_nonce: 'new' } }),
+        ),
+      );
+
+    await expect(
+      payApproved(
+        fetch,
+        challengeWith({ meta: { order: 'one', _mpp_nonce: 'old' } }),
+      ),
+    ).rejects.toThrow(/challenge changed after approval/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('accepts semantically identical request objects regardless of key order', async () => {
     const approvedRequest = {
       amount: '1000',
