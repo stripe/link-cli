@@ -4,28 +4,37 @@ import type { ISpendRequestResource } from '@/resources/interfaces';
 import { MppResource } from '@/resources/mpp';
 
 // Simulate mppx choosing a different supported offer from the one the SDK's
-// resolver compared. The guard must reject it before credential creation.
+// resolver compared. The guard must reject it before paying.
 vi.mock('mppx/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('mppx/client')>();
   return {
     ...actual,
     Mppx: {
       ...actual.Mppx,
-      create: (...args: Parameters<typeof actual.Mppx.create>) => ({
-        ...actual.Mppx.create(...args),
-        preparePayment: async (response: Response) => {
-          const selected = Challenge.fromResponseList(response)[1];
-          if (!selected) throw new Error('Expected a second challenge offer');
-          return {
-            challenge: selected,
-            createCredential: () => {
-              throw new Error(
-                'Unapproved challenge reached credential creation',
-              );
-            },
-          };
-        },
-      }),
+      create: (...args: Parameters<typeof actual.Mppx.create>) => {
+        const client = actual.Mppx.create(...args);
+        return {
+          ...client,
+          prepareRequest: async (
+            ...request: Parameters<typeof client.prepareRequest>
+          ) => {
+            const prepared = await client.prepareRequest(...request);
+            if (!prepared.payment) return prepared;
+            const selected = Challenge.fromResponseList(prepared.response)[1];
+            if (!selected) throw new Error('Expected a second challenge offer');
+            return {
+              ...prepared,
+              payment: {
+                ...prepared.payment,
+                challenge: selected,
+                pay: () => {
+                  throw new Error('Unapproved challenge reached payment');
+                },
+              },
+            };
+          },
+        };
+      },
     },
   };
 });
@@ -35,7 +44,7 @@ it('rejects the challenge mppx selected when its order metadata differs', async 
     amount: '1000',
     currency: 'usd',
     decimals: 2,
-    networkId: 'net_001',
+    methodDetails: { networkId: 'net_001' },
     paymentMethodTypes: ['card'],
   };
   const approved = Challenge.serialize({
