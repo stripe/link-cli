@@ -64,6 +64,45 @@ function assertSafeMppUrl(url: URL): void {
   );
 }
 
+function assertStripeRealmMatchesUrl(
+  challenge: Challenge.Challenge,
+  requestUrl: string,
+): void {
+  const invalidRealm = () =>
+    new Error('MPP challenge realm does not match the response host');
+  const realm = challenge.realm;
+  if (
+    typeof realm !== 'string' ||
+    !realm ||
+    /[\s\p{Cc}%/\\@?#]/u.test(realm) ||
+    (realm.includes(':') && !/^\[[0-9a-f:]+\]$/i.test(realm))
+  ) {
+    throw invalidRealm();
+  }
+  let hostname: string;
+  try {
+    hostname = new URL(`https://${realm}`).hostname;
+  } catch {
+    throw invalidRealm();
+  }
+  if (!hostname.startsWith('[')) {
+    const labels = hostname.split('.');
+    if (
+      hostname.length > 253 ||
+      labels.some(
+        (label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label),
+      ) ||
+      // Reject alternate IPv4 spellings that URL parsing silently expands.
+      (/^[0-9.]+$/.test(hostname) && hostname !== realm)
+    ) {
+      throw invalidRealm();
+    }
+  }
+  if (hostname !== new URL(requestUrl).hostname) {
+    throw invalidRealm();
+  }
+}
+
 function isRedirectResponse(response: Response): boolean {
   return response.status >= 300 && response.status < 400;
 }
@@ -247,9 +286,13 @@ export class MppResource implements IMppResource {
     }
     try {
       const challengeHeader = getChallengeHeader(probe.response);
+      const challenges = getStripeChallenges(challengeHeader);
+      for (const challenge of challenges) {
+        assertStripeRealmMatchesUrl(challenge, probe.url);
+      }
       return {
         payment_required: true,
-        challenges: decodeMppChallenges(challengeHeader),
+        challenges: challenges.map(parseStripeChallenge),
         www_authenticate: challengeHeader,
         request: {
           url: probe.url,
@@ -279,10 +322,9 @@ export class MppResource implements IMppResource {
     }
 
     let spendRequest: SpendRequest;
+    let challenge: StripeChallenge;
     try {
-      const [challenge] = getStripeChallenges(
-        getChallengeHeader(probe.response),
-      );
+      [challenge] = getStripeChallenges(getChallengeHeader(probe.response));
       if (
         approvedChallenge &&
         comparableChallenge(challenge) !==
@@ -292,6 +334,7 @@ export class MppResource implements IMppResource {
           'MPP challenge changed after approval; refusing to use the approved payment credential',
         );
       }
+      assertStripeRealmMatchesUrl(challenge, probe.url);
       const retrieved = await this.spendRequests.retrieve(
         options.spendRequestId,
         { include: ['shared_payment_token'] },
@@ -323,7 +366,7 @@ export class MppResource implements IMppResource {
     sharedPaymentToken =
       spendRequest.shared_payment_token?.id ??
       (await this.retrieveSharedPaymentToken(options.spendRequestId));
-    return this.submitPayment(probe, approvedChallenge);
+    return this.submitPayment(probe, challenge);
   }
 
   /** Checks terms, not challenge identity, so sellers can rotate challenge IDs between decode and pay. */
@@ -465,23 +508,23 @@ export class MppResource implements IMppResource {
 
   private async submitPayment(
     probe: MppProbeResult,
-    approvedChallenge: StripeChallenge | undefined,
+    validatedChallenge: StripeChallenge,
   ): Promise<MppPaymentResult> {
     const { payment } = probe;
     if (!payment) {
       throw new Error('URL returned 402 but no supported MPP challenge');
     }
-    // Sign only the challenge that was compared, even if mppx selects among
-    // several offered challenges differently from our resolver.
+    // Sign only the challenge whose terms were validated, even if mppx
+    // selects among several supported offers differently from our resolver.
     if (
-      approvedChallenge &&
       comparableChallenge(payment.challenge) !==
-        comparableChallenge(approvedChallenge)
+      comparableChallenge(validatedChallenge)
     ) {
       throw new Error(
         'MPP challenge changed after approval; refusing to use the approved payment credential',
       );
     }
+    assertStripeRealmMatchesUrl(payment.challenge, probe.url);
     // mppx replays the probed request with the credential and never follows redirects.
     const response = await payment.pay();
     if (isRedirectResponse(response)) {
