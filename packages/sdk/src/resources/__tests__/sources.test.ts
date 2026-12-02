@@ -160,4 +160,63 @@ describe('SourcesResource', () => {
       status: 200,
     });
   });
+  it('sends a category without restricting the evolving taxonomy', async () => {
+    mockFetchResponse(200, { data: [] });
+    await repo.list({ category: 'future category&value' });
+    expect(
+      new URL(mockFetch.mock.calls[0]![0]).searchParams.get('category'),
+    ).toBe('future category&value');
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { category: 'investment', subcategory: 'brokerage' },
+    { category: null, subcategory: null },
+    {},
+  ])('preserves category omission and null: %j', async (fields) => {
+    const response = { data: [{ id: 'csmrpd_123', ...fields }] };
+    mockFetchResponse(200, response);
+    await expect(repo.list()).resolves.toEqual(response);
+  });
+
+  it.each([
+    { category: 'cash', subcategory: 'checking' },
+    { category: 'cash', subcategory: 'savings' },
+    { category: 'credit', subcategory: 'mortgage' },
+    { category: 'credit', subcategory: 'line_of_credit' },
+    { category: 'credit', subcategory: 'credit_card' },
+    { category: 'investment', subcategory: 'brokerage' },
+    { category: 'investment', subcategory: 'trust' },
+    { category: 'investment', subcategory: 'retirement' },
+    { category: 'investment', subcategory: 'pension' },
+    { category: 'investment', subcategory: 'cd' },
+    { category: 'investment', subcategory: 'crypto' },
+    { category: 'investment', subcategory: 'hsa' },
+    { category: 'investment', subcategory: 'employee_stock' },
+    { category: 'investment', subcategory: '401a' },
+    { category: 'investment', subcategory: '401k' },
+    { category: 'investment', subcategory: '403b' },
+    { category: 'investment', subcategory: '529' },
+    { category: 'investment', subcategory: 'ira' },
+    { category: 'investment', subcategory: 'roth' },
+    { category: 'investment', subcategory: 'sarsep' },
+    { category: 'investment', subcategory: 'ugma' },
+    { category: 'investment', subcategory: 'utma' },
+    { category: 'other', subcategory: 'other' },
+    { category: 'future_category', subcategory: 'future_subcategory' },
+  ])(
+    'preserves known and future account classifications: %j',
+    async (fields) => {
+      const response = { data: [{ id: 'csmrpd_123', ...fields }] };
+      mockFetchResponse(200, response);
+      await expect(repo.list()).resolves.toEqual(response);
+    },
+  );
+
+  it('rejects a nonstring category', async () => {
+    mockFetchResponse(200, { data: [{ category: 1 }] });
+    await expect(repo.list()).rejects.toMatchObject({
+      code: 'invalid_response',
+    });
+  });
 });
