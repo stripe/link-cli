@@ -26,12 +26,9 @@ vi.mock('mppx/client', async (importOriginal) => {
             const payment = await preparePayment(...args);
             return {
               ...payment,
-              createCredential: (
-                ...args: Parameters<typeof payment.createCredential>
-              ) => {
-                createCredential();
-                return payment.createCredential(...args);
-              },
+              createCredential: createCredential.mockImplementation(
+                payment.createCredential,
+              ),
             };
           },
         };

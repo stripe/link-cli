@@ -500,28 +500,21 @@ export class MppResource implements IMppResource {
       statusText: challenge.response.statusText,
       headers: challenge.response.headers,
     });
-    const { payment, credential } = await (async () => {
-      try {
-        const payment =
-          await this.createPaymentClient(sharedPaymentToken).preparePayment(
-            credentialResponse,
-          );
-        // Sign only the challenge whose terms were validated, even if mppx
-        // selects among several supported offers differently from our resolver.
-        if (
-          comparableChallenge(payment.challenge) !==
-          comparableChallenge(validatedChallenge)
-        ) {
-          throw new Error(
-            'MPP challenge changed after approval; refusing to use the approved payment credential',
-          );
-        }
-        assertStripeRealmMatchesUrl(payment.challenge, challenge.url);
-        return { payment, credential: await payment.createCredential() };
-      } finally {
-        await challenge.response.body?.cancel().catch(() => undefined);
-      }
-    })();
+    const payment = await this.createPaymentClient(sharedPaymentToken)
+      .preparePayment(credentialResponse)
+      .finally(() => challenge.response.body?.cancel().catch(() => undefined));
+    // Sign only the challenge whose terms were validated, even if mppx
+    // selects among several supported offers differently from our resolver.
+    if (
+      comparableChallenge(payment.challenge) !==
+      comparableChallenge(validatedChallenge)
+    ) {
+      throw new Error(
+        'MPP challenge changed after approval; refusing to use the approved payment credential',
+      );
+    }
+    assertStripeRealmMatchesUrl(payment.challenge, challenge.url);
+    const credential = await payment.createCredential();
     const response = await this.fetchImpl(challenge.url, {
       ...payment.setCredential(
         {
