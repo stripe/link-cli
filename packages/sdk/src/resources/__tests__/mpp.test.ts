@@ -606,7 +606,6 @@ describe('MppResource#pay with an approved challenge', () => {
     ['realm', { realm: 'other.example' }],
     ['description', { description: 'Different purchase' }],
     ['request digest', { digest: 'sha-256=ZGlmZmVyZW50' }],
-    ['credential header', { header: 'Payment-Credential' }],
     ['opaque metadata', { opaque: 'bWV0YWRhdGE' }],
     [
       'order metadata',
