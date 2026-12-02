@@ -113,7 +113,7 @@ link-cli auth login
 You receive a verification URL and a short phrase. Visit the URL, log in to your Link account, and enter the phrase to approve the connection.
 
 By default, login requests the `userinfo:read` and `payment_methods.agentic`
-scopes plus the five financial-insights source actions, including `read_holdings`.
+scopes plus the four public financial-insights source actions.
 To leave out financial data access, use `--no-financial-insights`; to leave out
 payment access, use `--no-agentic-payments`.
 
@@ -296,9 +296,9 @@ Financial Insights also provides pre-computed and user-provided insights to powe
 
 ### Authentication
 
-`auth login` requests all five financial-insights source actions by default:
+`auth login` requests the four public financial-insights source actions by default:
 `read_link_transactions`, `read_external_transactions`, `read_balances`,
-`read_source_details`, and `read_holdings`. The user decides whether to approve
+and `read_source_details`. The user decides whether to approve
 the connection; requesting access does not retrieve financial data.
 
 ```bash
@@ -317,13 +317,6 @@ If already authenticated, use
 `auth upgrade --source-actions <action>` to add only the access needed without
 dropping existing access.
 
-Investment holdings access (`read_holdings`) is included in the financial-insights
-login bundle. To request only holdings on a new connection, use
-`auth login --source-actions read_holdings`. Existing tokens without holdings
-access need `auth upgrade --source-actions read_holdings`; the current session is
-replaced only after the user approves. Permission errors suggest this command and
-never start an upgrade automatically.
-
 Discovering available insight types only requires an authenticated session. Retrieving an insight can require additional source actions, which the discovery response identifies.
 
 #### Discover and list user-supplied and pre-aggregated insights
@@ -339,10 +332,9 @@ The first command lists available insight IDs, descriptions, and any access need
 
 ```bash
 link-cli sources list
-link-cli sources list --category investment
 ```
 
-Returns connected financial accounts with metadata, capabilities, and connection status. `category` and `subcategory` identify account categories separately from source `type`; null means unknown and an omitted field is unavailable. `--category` passes the requested category to the API for validation and filtering. Use the `id` field as `--source` in other commands.
+Returns connected financial accounts with metadata, capabilities, and connection status. `category` and `subcategory` identify account categories separately from source `type`; null means unknown and an omitted field is unavailable. Use the `id` field as `--source` in other commands.
 
 #### List transactions
 
@@ -387,49 +379,6 @@ link-cli balances list --source <source_id>
 Returns current balances for connected accounts, including `cash.available` (bank/savings) or `credit.used` (credit cards). For `type: investment`, `current` is portfolio value; `investment.available_cash` and `investment.margin` are separate currency maps. The interactive view labels Portfolio value, Cash, and Margin separately. Null means unknown, never zero; omitted investment fields are unavailable.
 
 Investment data is read-only snapshot data, not live quotes or financial advice. Respect returned snapshot dates and balance `as_of` values; request time does not establish freshness.
-
-#### List holdings
-
-```bash
-link-cli holdings list --source <source_id> --limit 10 --format json
-link-cli holdings list --source <source_id> --starting-after <last_holding_id> --format json
-```
-
-Requires `read_holdings` access, included in the financial-insights login bundle
-or added to an existing session through an approved `auth upgrade`. Each
-invocation returns one complete page with `data` and `has_more`; request another
-page explicitly, retaining the same source. `--limit` is 1–100;
-`--starting-after` and `--ending-before` are
-mutually exclusive. Holdings include quantities, currency-map market values,
-position/type, and a snapshot date. Missing names, descriptions, or snapshot dates
-are unknown, not request-time values or live quotes.
-
-On `missing_permissions`, the CLI reports an `auth upgrade --source-actions
-read_holdings` continuation; it never starts approval automatically. Choose
-whether to upgrade and wait for user approval before retrying. Unsupported,
-not-ready, and retrieval-failure results are errors distinct from an empty page.
-These commands remain read-only and must not be used for financial advice.
-
-#### List tax lots
-
-```bash
-link-cli tax-lots list --holding <holding_id> --limit 10 --format json
-link-cli tax-lots list --holding <holding_id> --start-date 2026-01-01 --end-date 2026-01-31 --format json
-```
-
-Requires the same `read_holdings` access as holdings, included in the
-financial-insights login bundle or added through an approved `auth upgrade`.
-Each invocation returns one complete page with `data` and `has_more`; continue
-explicitly with `--starting-after <last_tax_lot_id>` while retaining the holding
-and date filters.
-`--limit` is 1–100 (API default 10), and forward/reverse cursors are exclusive.
-`--start-date` and `--end-date` are inclusive purchase-date filters.
-
-Lots expose purchase date, quantity and cost basis; null basis is unknown, never
-zero. The response has no currency code for basis, so the view preserves the
-reported number without guessing a currency. Treat these as read-only snapshots,
-not tax or financial advice. Permission errors offer the same explicit upgrade
-continuation and never initiate approval automatically.
 
 ## Advanced
 

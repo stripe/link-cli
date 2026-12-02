@@ -20,6 +20,7 @@ import { createTestHelpersCli } from './commands/test-helpers';
 import { createTransactionsCli } from './commands/transactions';
 import { createUcpCli } from './commands/ucp';
 import { createUserInfoCli } from './commands/user-info';
+import { experimentalInvestmentsEnabled } from './utils/experimental-investments';
 import { buildMcpCommand } from './utils/package-runner';
 import { stripRemovedFlag } from './utils/removed-flags';
 import { ResourceFactory } from './utils/resource-factory';
@@ -67,6 +68,9 @@ const authStorage: CliAuthStorage = credentialFilePath
 const envAccessToken = process.env.LINK_ACCESS_TOKEN;
 const envRefreshToken = process.env.LINK_REFRESH_TOKEN;
 const noRefresh = Boolean(process.env.LINK_NO_REFRESH);
+const investmentsEnabled = experimentalInvestmentsEnabled(
+  process.env.FI_INVESTMENTS,
+);
 
 const factory = new ResourceFactory({
   verbose,
@@ -115,7 +119,13 @@ cli.command(
   }),
 );
 cli.command(
-  createAuthCli(authRepo, getUpdateInfo, authStorage, envAccessToken),
+  createAuthCli(
+    authRepo,
+    getUpdateInfo,
+    authStorage,
+    envAccessToken,
+    investmentsEnabled,
+  ),
 );
 cli.command(
   createSpendRequestCli(spendRequestRepo, authStorage, envAccessToken, {
@@ -196,6 +206,7 @@ cli.command(
     () => factory.createSourcesResource(),
     authStorage,
     envAccessToken,
+    investmentsEnabled,
   ),
 );
 cli.command(
@@ -205,20 +216,22 @@ cli.command(
     envAccessToken,
   ),
 );
-cli.command(
-  createHoldingsCli(
-    () => factory.createHoldingsResource(),
-    authStorage,
-    envAccessToken,
-  ),
-);
-cli.command(
-  createTaxLotsCli(
-    () => factory.createTaxLotsResource(),
-    authStorage,
-    envAccessToken,
-  ),
-);
+if (investmentsEnabled) {
+  cli.command(
+    createHoldingsCli(
+      () => factory.createHoldingsResource(),
+      authStorage,
+      envAccessToken,
+    ),
+  );
+  cli.command(
+    createTaxLotsCli(
+      () => factory.createTaxLotsResource(),
+      authStorage,
+      envAccessToken,
+    ),
+  );
+}
 cli.command(
   createInsightsCli(
     () => factory.createInsightsResource(),

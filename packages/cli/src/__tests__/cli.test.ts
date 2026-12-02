@@ -196,7 +196,7 @@ async function runShell(command: string): Promise<CliResult> {
 }
 
 async function runProdCliWithEnv(
-  extraEnv: Record<string, string>,
+  extraEnv: Record<string, string | undefined>,
   ...args: string[]
 ): Promise<CliResult> {
   try {
@@ -210,6 +210,7 @@ async function runProdCliWithEnv(
           LINK_API_BASE_URL: `http://127.0.0.1:${serverPort}`,
           LINK_AUTH_BASE_URL: `http://127.0.0.1:${serverPort}`,
           LINK_AUTH_FILE: TEST_AUTH_FILE,
+          FI_INVESTMENTS: undefined,
           XDG_DATA_HOME: '/tmp/link-cli-test-empty',
           ...extraEnv,
         },
@@ -309,6 +310,105 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     merchantResponses = [];
     storage.setTokens(PROD_AUTH_TOKENS);
     setNextResponse(200, BASE_REQUEST);
+  });
+
+  describe('investment discovery', () => {
+    it.each([undefined, '', 'false', 'TRUE', '0', '1', 'true'])(
+      'enables registration only for exact opt-in values (gate=%s)',
+      async (gate) => {
+        const enabled = gate === '1' || gate === 'true';
+        for (const flag of ['--help', '--schema']) {
+          const result = await runProdCliWithEnv(
+            { FI_INVESTMENTS: gate },
+            flag,
+          );
+          expect(result.exitCode).toBe(0);
+          expect(result.stdout.includes('holdings')).toBe(enabled);
+          expect(result.stdout.includes('tax-lots')).toBe(enabled);
+        }
+        expect(requests).toHaveLength(0);
+      },
+    );
+
+    it.each([
+      ['holdings', 'list', '--source', 'csmrpd_1'],
+      ['tax-lots', 'list', '--holding', 'fchold_1'],
+      ['sources', 'list', '--category', 'investment'],
+    ])('rejects disabled %s before API access', async (...args) => {
+      const result = await runProdCli(...args, '--json');
+      expect(result.exitCode).not.toBe(0);
+      expect(`${result.stdout}${result.stderr}`).toMatch(
+        /unknown|not.found|not a command/i,
+      );
+      expect(requests).toHaveLength(0);
+    });
+
+    it.each(['', '1'])(
+      'limits complete auth validation errors to advertised actions (gate=%s)',
+      async (gate) => {
+        for (const command of ['login', 'upgrade']) {
+          const result = await runProdCliWithEnv(
+            { FI_INVESTMENTS: gate },
+            'auth',
+            command,
+            '--source-actions',
+            'read_unknown',
+            '--json',
+          );
+          expect(result.exitCode).toBe(1);
+          expect(JSON.parse(result.stdout).code).toBe('VALIDATION_ERROR');
+          const payload = `${result.stdout}${result.stderr}`;
+          expect(payload).toContain('read_balances');
+          expect(payload.includes('read_holdings')).toBe(gate === '1');
+        }
+        expect(requests).toHaveLength(0);
+      },
+    );
+
+    it.each(['', '1'])(
+      'uses the selected registry in help, schemas, and LLM discovery (gate=%s)',
+      async (gate) => {
+        const env = { FI_INVESTMENTS: gate };
+        const enabled = gate === '1';
+        for (const args of [
+          ['--llms-full'],
+          ['auth', 'login', '--help'],
+          ['auth', 'login', '--schema'],
+          ['auth', 'upgrade', '--help'],
+          ['auth', 'upgrade', '--schema'],
+        ]) {
+          const result = await runProdCliWithEnv(env, ...args);
+          expect(result.exitCode, args.join(' ')).toBe(0);
+          expect(result.stdout.includes('read_holdings'), args.join(' ')).toBe(
+            enabled,
+          );
+          if (args[0] === '--llms-full') {
+            expect(result.stdout.includes('holdings list')).toBe(enabled);
+            expect(result.stdout.includes('tax-lots list')).toBe(enabled);
+          }
+        }
+        for (const flag of ['--help', '--schema']) {
+          const result = await runProdCliWithEnv(env, 'sources', 'list', flag);
+          expect(result.exitCode).toBe(0);
+          expect(result.stdout.includes('category')).toBe(enabled);
+        }
+        if (enabled) {
+          for (const command of ['holdings', 'tax-lots']) {
+            const result = await runProdCliWithEnv(
+              env,
+              command,
+              'list',
+              '--help',
+            );
+            expect(result.exitCode).toBe(0);
+            expect(result.stdout).toContain(
+              command === 'holdings' ? '--source' : '--holding',
+            );
+          }
+        }
+        expect(requests).toHaveLength(0);
+      },
+    );
   });
 
   describe('spend-request simulation fixtures', () => {
@@ -3177,7 +3277,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           has_more: true,
         };
         setNextResponse(200, page);
-        const result = await runProdCli(
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: '1' },
           'sources',
           'list',
           '--category',
@@ -3346,7 +3447,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     it('returns one complete page with exact source and cursor flags without traversal', async () => {
       const page = { data: [SAMPLE_HOLDING], has_more: true };
       setNextResponse(200, page);
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'holdings',
         'list',
         '--source',
@@ -3369,7 +3471,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     it('accepts the reverse cursor and returns an empty page', async () => {
       const page = { data: [], has_more: false };
       setNextResponse(200, page);
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'holdings',
         'list',
         '--source',
@@ -3404,7 +3507,13 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     )(
       'validates required source, bounds and exclusive cursors through incur: %j',
       async (flags) => {
-        const result = await runProdCli('holdings', 'list', ...flags, '--json');
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: '1' },
+          'holdings',
+          'list',
+          ...flags,
+          '--json',
+        );
         expect(result.exitCode).toBe(1);
         expect(parseJson(result.stdout)).toMatchObject({
           code: 'VALIDATION_ERROR',
@@ -3424,7 +3533,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           },
         },
       });
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'holdings',
         'list',
         '--source',
@@ -3458,7 +3568,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       'holdings_retrieval_failed',
     ])('keeps %s distinct from empty and missing access', async (code) => {
       setNextResponse(409, { error: { code } });
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'holdings',
         'list',
         '--source',
@@ -3478,7 +3589,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           authorization_remediation: { scope: 'invalid' },
         },
       });
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'holdings',
         'list',
         '--source',
@@ -3502,7 +3614,10 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       try {
         const port = (rawServer.address() as { port: number }).port;
         const result = await runProdCliWithEnv(
-          { LINK_API_BASE_URL: `http://127.0.0.1:${port}` },
+          {
+            LINK_API_BASE_URL: `http://127.0.0.1:${port}`,
+            FI_INVESTMENTS: '1',
+          },
           'holdings',
           'list',
           '--source',
@@ -3569,6 +3684,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
                 LINK_API_BASE_URL: `http://127.0.0.1:${serverPort}`,
                 LINK_AUTH_BASE_URL: `http://127.0.0.1:${serverPort}`,
                 LINK_AUTH_FILE: TEST_AUTH_FILE,
+                FI_INVESTMENTS: '1',
                 XDG_DATA_HOME: '/tmp/link-cli-test-empty',
                 npm_config_registry: `http://127.0.0.1:${serverPort}`,
               },
@@ -3610,7 +3726,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     );
     it('requires authentication before requesting holdings', async () => {
       storage.clearTokens();
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'holdings',
         'list',
         '--source',
@@ -3641,7 +3758,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         has_more: true,
       };
       setNextResponse(200, page);
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'tax-lots',
         'list',
         '--holding',
@@ -3665,7 +3783,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     });
     it('accepts a reverse cursor and a successful empty page', async () => {
       setNextResponse(200, { data: [], has_more: false });
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'tax-lots',
         'list',
         '--holding',
@@ -3702,7 +3821,13 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     )(
       'validates required holding, bounds, cursors and date format: %j',
       async (flags) => {
-        const result = await runProdCli('tax-lots', 'list', ...flags, '--json');
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: '1' },
+          'tax-lots',
+          'list',
+          ...flags,
+          '--json',
+        );
         expect(result.exitCode).toBe(1);
         expect(parseJson(result.stdout)).toMatchObject({
           code: 'VALIDATION_ERROR',
@@ -3722,7 +3847,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           },
         },
       });
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'tax-lots',
         'list',
         '--holding',
@@ -3751,7 +3877,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       'holdings_retrieval_failed',
     ])('keeps %s distinct from a successful empty page', async (code) => {
       setNextResponse(409, { error: { code } });
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'tax-lots',
         'list',
         '--holding',
@@ -3765,7 +3892,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     });
     it('does not expose malformed API payloads as a human message', async () => {
       setNextResponse(502, { private: 'PRIVATE_TAX_LOT_PAYLOAD' });
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'tax-lots',
         'list',
         '--holding',
@@ -3828,6 +3956,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
                 LINK_API_BASE_URL: `http://127.0.0.1:${serverPort}`,
                 LINK_AUTH_BASE_URL: `http://127.0.0.1:${serverPort}`,
                 LINK_AUTH_FILE: TEST_AUTH_FILE,
+                FI_INVESTMENTS: '1',
                 XDG_DATA_HOME: '/tmp/link-cli-test-empty',
                 npm_config_registry: `http://127.0.0.1:${serverPort}`,
               },
@@ -3870,7 +3999,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
 
     it('requires authentication before requesting tax lots', async () => {
       storage.clearTokens();
-      const result = await runProdCli(
+      const result = await runProdCliWithEnv(
+        { FI_INVESTMENTS: '1' },
         'tax-lots',
         'list',
         '--holding',
@@ -4098,7 +4228,6 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         'read_external_transactions',
         'read_link_transactions',
         'read_source_details',
-        'read_holdings',
       ]);
     });
 
@@ -4132,55 +4261,69 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       ]);
     });
 
-    it('requests all financial-insights source actions on a new login', async () => {
-      storage.clearTokens();
-      setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+    it.each(['', 'true'])(
+      'requests all financial-insights source actions on a new login (gate=%s)',
+      async (gate) => {
+        storage.clearTokens();
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
 
-      const result = await runProdCli('auth', 'login', '--json');
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--json',
+        );
 
-      expect(result.exitCode).toBe(0);
-      const params = new URLSearchParams(
-        requests.find((r) => r.url.includes('/device/code'))?.body,
-      );
-      expect(params.getAll('authorization_details[][type]')).toEqual([
-        'source',
-      ]);
-      expect(params.getAll('authorization_details[][actions][]')).toEqual([
-        'read_balances',
-        'read_external_transactions',
-        'read_link_transactions',
-        'read_source_details',
-        'read_holdings',
-      ]);
-      expect(params.get('scope')).toBe('userinfo:read payment_methods.agentic');
-    });
+        expect(result.exitCode).toBe(0);
+        const params = new URLSearchParams(
+          requests.find((r) => r.url.includes('/device/code'))?.body,
+        );
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_balances',
+          'read_external_transactions',
+          'read_link_transactions',
+          'read_source_details',
+          ...(gate ? ['read_holdings'] : []),
+        ]);
+        expect(params.get('scope')).toBe(
+          'userinfo:read payment_methods.agentic',
+        );
+      },
+    );
 
-    it('requests the financial-insights bundle with explicit --financial-insights', async () => {
-      storage.clearTokens();
-      setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+    it.each(['', 'true'])(
+      'requests the financial-insights bundle with explicit --financial-insights (gate=%s)',
+      async (gate) => {
+        storage.clearTokens();
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
 
-      const result = await runProdCli(
-        'auth',
-        'login',
-        '--financial-insights',
-        '--json',
-      );
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--financial-insights',
+          '--json',
+        );
 
-      expect(result.exitCode).toBe(0);
-      const params = new URLSearchParams(
-        requests.find((r) => r.url.includes('/device/code'))?.body,
-      );
-      expect(params.getAll('authorization_details[][type]')).toEqual([
-        'source',
-      ]);
-      expect(params.getAll('authorization_details[][actions][]')).toEqual([
-        'read_balances',
-        'read_external_transactions',
-        'read_link_transactions',
-        'read_source_details',
-        'read_holdings',
-      ]);
-    });
+        expect(result.exitCode).toBe(0);
+        const params = new URLSearchParams(
+          requests.find((r) => r.url.includes('/device/code'))?.body,
+        );
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_balances',
+          'read_external_transactions',
+          'read_link_transactions',
+          'read_source_details',
+          ...(gate ? ['read_holdings'] : []),
+        ]);
+      },
+    );
 
     it.each([
       { sourceActions: ['read_balances'] },
@@ -4213,7 +4356,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           'read_external_transactions',
           'read_link_transactions',
           'read_source_details',
-          'read_holdings',
+          ...(sourceActions.includes('read_holdings') ? ['read_holdings'] : []),
         ]);
       },
     );
@@ -4244,16 +4387,6 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       expect(params.getAll('authorization_details[][actions][]')).toEqual([
         'read_holdings',
       ]);
-    });
-
-    it('describes holdings and source-action merging in login help', async () => {
-      const result = await runProdCli('auth', 'login', '--help');
-
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('including read_holdings');
-      expect(result.stdout).toContain('merge into this bundle');
-      expect(result.stdout).toContain('--no-financial-insights');
-      expect(requests).toHaveLength(0);
     });
 
     it('omits automatic source actions with --no-financial-insights', async () => {
@@ -4296,7 +4429,6 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         'read_external_transactions',
         'read_link_transactions',
         'read_source_details',
-        'read_holdings',
       ]);
     });
 
@@ -4734,41 +4866,44 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       expect(params.get('scope')).toBe('userinfo:read payment_methods.agentic');
     });
 
-    it('merges existing source authorization_details that are not re-requested', async () => {
-      setResponseForUrl('/device/token', 200, {
-        ...REFRESH_RESPONSE,
-        scope: 'userinfo:read payment_methods.agentic',
-        authorization_details: [
-          {
-            type: 'source',
-            resource_id: 'src_123',
-            actions: ['read_source_details'],
-          },
-        ],
-      });
-      setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+    it.each(['read_source_details', 'read_holdings'])(
+      'preserves existing %s access when the gate is off',
+      async (action) => {
+        setResponseForUrl('/device/token', 200, {
+          ...REFRESH_RESPONSE,
+          scope: 'userinfo:read payment_methods.agentic',
+          authorization_details: [
+            {
+              type: 'source',
+              resource_id: 'src_123',
+              actions: [action],
+            },
+          ],
+        });
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
 
-      const result = await runProdCli(
-        'auth',
-        'upgrade',
-        '--client-name',
-        'My Agent',
-        '--scope',
-        'userinfo:read payment_methods.agentic',
-        '--json',
-      );
+        const result = await runProdCli(
+          'auth',
+          'upgrade',
+          '--client-name',
+          'My Agent',
+          '--scope',
+          'userinfo:read payment_methods.agentic',
+          '--json',
+        );
 
-      expect(result.exitCode).toBe(0);
-      const params = new URLSearchParams(
-        requests.find((r) => r.url.includes('/device/code'))?.body,
-      );
-      expect(params.getAll('authorization_details[][type]')).toContain(
-        'source',
-      );
-      expect(params.getAll('authorization_details[][actions][]')).toContain(
-        'read_source_details',
-      );
-    });
+        expect(result.exitCode).toBe(0);
+        const params = new URLSearchParams(
+          requests.find((r) => r.url.includes('/device/code'))?.body,
+        );
+        expect(params.getAll('authorization_details[][type]')).toContain(
+          'source',
+        );
+        expect(params.getAll('authorization_details[][actions][]')).toContain(
+          action,
+        );
+      },
+    );
 
     it('unions a newly-requested source action with the already-granted ones', async () => {
       // Existing session holds source:[read_balances]; request a DIFFERENT

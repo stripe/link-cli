@@ -155,6 +155,22 @@ async function stopCli(child: ChildProcess): Promise<void> {
   });
 }
 
+async function startCli(gate = '') {
+  cli = spawn('node', [CLI_PATH, 'serve', '--port', String(servePort)], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      LINK_ACCESS_TOKEN: VICTIM_TOKEN,
+      FI_INVESTMENTS: gate,
+      LINK_NO_REFRESH: '1',
+      LINK_API_BASE_URL: `http://127.0.0.1:${mockApiPort}`,
+      LINK_AUTH_BASE_URL: `http://127.0.0.1:${mockApiPort}`,
+      NO_UPDATE_NOTIFIER: '1',
+    },
+  });
+  await waitForListening(cli);
+}
+
 describe('serve command security', () => {
   beforeEach(async () => {
     apiRequests = [];
@@ -175,18 +191,7 @@ describe('serve command security', () => {
     mockApiPort = await listen(mockApi);
     servePort = await freePort();
 
-    cli = spawn('node', [CLI_PATH, 'serve', '--port', String(servePort)], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        LINK_ACCESS_TOKEN: VICTIM_TOKEN,
-        LINK_NO_REFRESH: '1',
-        LINK_API_BASE_URL: `http://127.0.0.1:${mockApiPort}`,
-        LINK_AUTH_BASE_URL: `http://127.0.0.1:${mockApiPort}`,
-        NO_UPDATE_NOTIFIER: '1',
-      },
-    });
-    await waitForListening(cli);
+    await startCli();
   });
 
   afterEach(async () => {
@@ -338,22 +343,103 @@ describe('serve command security', () => {
     },
   );
 
-  it('serves skills discovery and the advertised SKILL.md files', async () => {
-    const res = await request('/.well-known/skills/index.json');
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toContain('application/json');
-    const { skills } = JSON.parse(res.body) as { skills: { name: string }[] };
-    expect(skills.length).toBeGreaterThan(0);
-    for (const skill of skills) {
-      const markdown = await request(
-        `/.well-known/skills/${skill.name}/SKILL.md`,
-      );
-      expect(markdown.status, skill.name).toBe(200);
-      expect(markdown.headers['content-type']).toContain('text/markdown');
-      expect(markdown.body).toContain('---\n');
-    }
-    expect(apiRequests).toHaveLength(0);
-  });
+  it.each(['', '1'])(
+    'serves generated skills from the selected registry (gate=%s)',
+    async (gate) => {
+      if (gate) {
+        if (cli) await stopCli(cli);
+        await startCli(gate);
+      }
+      const res = await request('/.well-known/skills/index.json');
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toContain('application/json');
+      const { skills } = JSON.parse(res.body) as { skills: { name: string }[] };
+      expect(skills.length).toBeGreaterThan(0);
+      for (const skill of skills) {
+        const markdown = await request(
+          `/.well-known/skills/${skill.name}/SKILL.md`,
+        );
+        expect(markdown.status, skill.name).toBe(200);
+        expect(markdown.headers['content-type']).toContain('text/markdown');
+        expect(markdown.body).toContain('---\n');
+        if (!gate) {
+          expect(markdown.body).not.toMatch(
+            /read_holdings|holdings list|tax-lots list|sources list --category/,
+          );
+        }
+        if (skill.name === 'link-cli-auth') {
+          expect(markdown.body.includes('read_holdings')).toBe(gate === '1');
+        }
+      }
+      expect(apiRequests).toHaveLength(0);
+    },
+  );
+
+  it.each(['', 'true'])(
+    'uses the server startup setting for MCP discovery (gate=%s)',
+    async (gate) => {
+      if (gate) {
+        if (cli) await stopCli(cli);
+        await startCli(gate);
+      }
+      const enabled = gate === 'true';
+      async function mcp(method: string, params: Record<string, unknown>) {
+        const res = await request('/mcp', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json, text/event-stream',
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        });
+        expect(res.status).toBe(200);
+        return JSON.parse(res.body);
+      }
+      const listing = await mcp('tools/list', {});
+      expect(
+        listing.result.tools.map((tool: { name: string }) => tool.name),
+      ).toContain('search_tools');
+      expect(JSON.stringify(listing).includes('read_holdings')).toBe(false);
+      for (const name of ['holdings_list', 'tax-lots_list']) {
+        const search = await mcp('tools/call', {
+          name: 'search_tools',
+          arguments: { query: name },
+        });
+        const catalog = JSON.parse(search.result.content[0].text);
+        expect(
+          catalog.tools.some((tool: { name: string }) => tool.name === name),
+        ).toBe(enabled);
+        const details = await mcp('tools/call', {
+          name: 'get_tool_details',
+          arguments: { name },
+        });
+        if (enabled) {
+          expect(JSON.parse(details.result.content[0].text)).toHaveProperty(
+            'inputSchema',
+          );
+        } else {
+          expect(details.result.isError).toBe(true);
+          expect(details.result.content[0].text).toContain('Unknown tool');
+        }
+      }
+      for (const name of ['auth_login', 'auth_upgrade', 'sources_list']) {
+        const details = await mcp('tools/call', {
+          name: 'get_tool_details',
+          arguments: { name },
+        });
+        const tool = JSON.parse(details.result.content[0].text);
+        const properties = tool.inputSchema.properties;
+        if (name === 'sources_list') {
+          expect(Object.hasOwn(properties, 'category')).toBe(enabled);
+        } else {
+          expect(
+            JSON.stringify(properties.sourceActions).includes('read_holdings'),
+          ).toBe(enabled);
+        }
+      }
+      expect(apiRequests).toHaveLength(0);
+    },
+  );
 
   it('restricts skills routes to GET and OPTIONS', async () => {
     for (const target of [

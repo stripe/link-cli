@@ -60,7 +60,7 @@ is null. Sources can describe banks, cards, and other account types.
 
 Existing `list_balances` and `list_transactions` tools can return investment data. Transaction `investment_details` includes an extensible activity `type`, exact `quantity_decimal` text, and `unit_price`/`fees` in transaction-currency minor units. Children may be absent or null; preserve quantity text and do not invent missing values.
 
-Sources may include account `category`/`subcategory`, separate from source `type`. Inspect returned category metadata locally; `list_sources` has no category input. The native tool catalog does not expose holdings or tax lots. These are read-only snapshots, not live quotes; mention returned freshness and do not provide financial advice or trading recommendations.
+Sources may include account `category`/`subcategory`, separate from source `type`. Inspect returned category metadata locally; `list_sources` has no category input. These are read-only snapshots, not live quotes; mention returned freshness and do not provide financial advice or trading recommendations.
 
 ## Transactions
 

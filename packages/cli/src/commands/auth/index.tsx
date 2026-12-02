@@ -11,9 +11,10 @@ import {
   storage as defaultStorage,
 } from '../../auth/storage';
 import {
-  DEFAULT_FINANCIAL_INSIGHTS_SOURCE_ACTIONS,
   type IAuthResource,
   type JsonValue,
+  PUBLIC_SOURCE_ACTIONS,
+  SOURCE_ACTIONS,
   type SourceAction,
 } from '../../auth/types';
 import { pollUntil } from '../../utils/poll-until';
@@ -22,7 +23,7 @@ import { sanitizeDeep } from '../../utils/sanitize-text';
 import type { UpdateInfoProvider } from '../../utils/update-info';
 import { Login } from './login';
 import { Logout } from './logout';
-import { loginOptions, statusOptions, upgradeOptions } from './schema';
+import { createAuthOptions, statusOptions } from './schema';
 import { AuthStatus } from './status';
 import { resolveAuthInfo } from './utils';
 
@@ -218,7 +219,13 @@ export function createAuthCli(
   getUpdateInfo?: UpdateInfoProvider,
   authStorage?: CliAuthStorage,
   envAccessToken?: string,
+  investmentsEnabled = false,
 ) {
+  const { loginOptions, upgradeOptions } =
+    createAuthOptions(investmentsEnabled);
+  const defaultSourceActions = investmentsEnabled
+    ? SOURCE_ACTIONS
+    : PUBLIC_SOURCE_ACTIONS;
   const storage = authStorage ?? defaultStorage;
   const cli = Cli.create('auth', {
     description: 'Authentication commands',
@@ -278,10 +285,7 @@ export function createAuthCli(
         (c.options.financialInsights !== false &&
           c.options.sourceActions.length === 0 &&
           authorizationDetails.length === 0)
-          ? [
-              ...DEFAULT_FINANCIAL_INSIGHTS_SOURCE_ACTIONS,
-              ...c.options.sourceActions,
-            ]
+          ? [...defaultSourceActions, ...c.options.sourceActions]
           : c.options.sourceActions;
 
       const existingAuth = storage.getTokens();

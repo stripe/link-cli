@@ -57,21 +57,18 @@ link-cli auth status --format json
 
 When present, inspect `authorization_details` in the response for entries with `type: "source"` and the required actions. The field may be absent when the token endpoint did not return authorization details or when authentication comes from `LINK_ACCESS_TOKEN`; in that case, run only the minimum data command needed and handle a permission error as described below.
 
-For a new connection, `auth login` requests the `userinfo:read` and `payment_methods.agentic` scopes and all five financial-insights source actions by default, including `read_holdings`. The user must approve the connection; this request does not retrieve any financial data. If the user wants payment-only access, use `--no-financial-insights`. If they do not want the default payment scope, use `--no-agentic-payments`. If they want a narrower set of financial-data actions, pass only the desired `--source-actions` flags or `--authorization-detail` entries; either replaces the implicit bundle. With explicit `--financial-insights`, `--source-actions` merge into the full bundle without duplicates. Do not combine `--authorization-detail` with either financial-insights flag or `--source-actions` with `--no-financial-insights`. An explicit `--scope` replaces the default scopes.
+For a new connection, `auth login` requests the `userinfo:read` and `payment_methods.agentic` scopes and the four public financial-insights source actions by default. The user must approve the connection; this request does not retrieve any financial data. If the user wants payment-only access, use `--no-financial-insights`. If they do not want the default payment scope, use `--no-agentic-payments`. If they want a narrower set of financial-data actions, pass only the desired `--source-actions` flags or `--authorization-detail` entries; either replaces the implicit bundle. With explicit `--financial-insights`, `--source-actions` merge into the full bundle without duplicates. Do not combine `--authorization-detail` with either financial-insights flag or `--source-actions` with `--no-financial-insights`. An explicit `--scope` replaces the default scopes.
 
 If the user is already authenticated but an action needed for their financial-data request is missing, use `auth upgrade` with only that missing action instead of `auth login`. `auth upgrade` preserves the current session while the user approves the additional access and replaces it only after approval succeeds. Do not upgrade access solely for an optional insight during a purchase.
 
-Investment holdings access (`read_holdings`) is included in the financial-insights login bundle. For a new connection limited to holdings, use `auth login --source-actions read_holdings`. Existing tokens without holdings access need `auth upgrade --source-actions read_holdings` when the user's investment-data question requires it; wait for user approval before the session is replaced. A permission error only suggests the upgrade and never initiates it automatically.
-
 The `insights` commands will indicate when the access token is insufficient to retrieve a particular insight in the list. It will provide `authorization_remediation` indicating required scopes and `authorization_details` when more access is needed. When `LINK_ACCESS_TOKEN` is set, explain the missing access but do not attempt to upgrade access through the CLI. Otherwise, upgrade to obtain the requisite access or skip using `insights`.
 
-The five default financial-insights source actions are:
+The four public financial-insights source actions are:
 
 - Transactions processed through Link: `read_link_transactions`
 - Transactions imported from bank connections: `read_external_transactions`
 - Account balances: `read_balances`
 - Data source details and descriptions: `read_source_details`. This action is broadly useful, for example if you will ever need to tie a transaction or balance to a particular account name.
-- Investment holdings and tax lots: `read_holdings`.
 - Pre-computed aggregations: request the actions identified by the insight's authorization remediation.
 
 
@@ -119,8 +116,6 @@ Use the smallest command set that answers the user’s question.
 | Recent purchases, merchants, spend, transaction history, income, deposits, subscriptions | `link-cli transactions list` |
 | Current available balance, account balance, cash position | `link-cli balances list` |
 | Connected accounts, cards, banks, wallet sources, source metadata | `link-cli sources list` |
-| Cached positions for one investment account | `link-cli holdings list --source <source_id>` |
-| Acquisition lots for one holding | `link-cli tax-lots list --holding <holding_id>` |
 
 Examples:
 
@@ -267,7 +262,7 @@ When summarizing balances:
 
 ## Sources
 
-Use `link-cli sources list --category investment --format json` for investment accounts. Account `category`/`subcategory` are separate from source `type`. The API validates category values; null means unknown and omitted metadata is unavailable.
+Account `category` and `subcategory` are separate from source `type`. Null means unknown, and omitted metadata is unavailable.
 
 Use sources to answer questions about connected wallet sources, linked accounts, or available financial data sources. See [Pagination](#pagination) for shared list controls.
 
@@ -292,41 +287,6 @@ When summarizing sources:
 - Avoid exposing full account numbers, credentials, tokens, or payment instrument details.
 - Prefer labels such as institution, account type, source status, and last updated time when available.
 
-## Holdings
-
-Use `link-cli holdings list --source <source_id> --limit 10 --format json` only
-for a relevant investment question with `read_holdings` access. New
-financial-insights logins request this access; existing tokens without it need an
-approved `auth upgrade`. A response is one page of cached positions with `data`
-and `has_more`; the CLI never traverses automatically. Continue with
-`--starting-after <last_holding_id>`
-while keeping the source unchanged. Use either forward or reverse cursor, never
-both, and request only the pages needed for the question.
-
-Use returned quantities, market-value currency maps, position/type and snapshot
-dates as observations. Null names, descriptions or dates are unknown; do not
-substitute request time. These are read-only snapshots, not live quotes or advice.
-On `missing_permissions`, follow the explicit upgrade continuation only after
-the user chooses to grant access; with `LINK_ACCESS_TOKEN`, explain the missing
-access and let the application reconnect. Unsupported, not-ready and failed
-retrieval are distinct from a successful empty page; never report them as zero.
-
-## Tax lots
-
-Use `link-cli tax-lots list --holding <holding_id> --limit 10 --format json` for
-acquisition lots under one holding with `read_holdings` access from the
-financial-insights login bundle or an approved `auth upgrade`. Each call returns
-one complete page; continue only as needed with
-`--starting-after <last_tax_lot_id>`, retaining the holding and filters. Forward
-and reverse cursors are mutually exclusive.
-
-`--start-date`/`--end-date` are inclusive filters on purchase date. Preserve
-returned quantity and cost basis; null basis is unknown, never zero. No currency
-code accompanies basis, so do not infer one or combine bases across holdings.
-These read-only snapshots are not tax or financial advice. Follow the same
-permission, environment-token and approval rules as holdings; listing never
-starts an upgrade.
-
 ## Pagination
 
 These list commands support the same pagination flags:
@@ -344,8 +304,6 @@ JSON responses contain a `data` array and may contain `has_more`. They do not pr
 | `transactions list` | Final transaction's `id`. |
 | `balances list` | Final balance's `source_id`. |
 | `sources list` | Final source's `id`. |
-| `holdings list` | Final holding's `id`; keep `--source` unchanged. |
-| `tax-lots list` | Final tax lot's `id`; keep `--holding` and date filters unchanged. |
 
 For example:
 
@@ -399,7 +357,7 @@ Do:
 
 - Use read-only commands.
 - Authenticate before retrieval.
-- Use the five-action financial-insights bundle for a new login unless the user opts out or chooses narrower access.
+- Use the public financial-insights bundle for a new login unless the user opts out or chooses narrower access.
 - Use `--format json` for parsing.
 - Retrieve only the data needed.
 - Summarize clearly and note limitations.
