@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@stripe/link-sdk": "workspace:^",
-    "zod": "^4.6.7"
+    "zod": "^4.6.6"
   },
   "peerDependencies": { "eve": "^1.0.0-rc.5" },
   "devDependencies": {
