@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@stripe/link-sdk": "workspace:^",
-    "zod": "^4.6.5"
+    "zod": "^4.6.6"
   },
   "peerDependencies": { "@mastra/core": "^1.74.0" },
   "devDependencies": {
