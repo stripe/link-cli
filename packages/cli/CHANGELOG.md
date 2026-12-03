@@ -1,5 +1,13 @@
 # @stripe/link-cli
 
+## 1.7.1
+
+### Patch Changes
+
+- da22e1e: Update mppx to 0.22.0.
+- da22e1e: Send paid MPP requests with mppx's prepared payment instead of rebuilding the request by hand.
+- caf9bff: Accept refreshed MPP challenges that rotate the current `_mpp_nonce` field after payment approval, while continuing to reject changed payment terms.
+
 ## 1.7.0
 
 ### Minor Changes
