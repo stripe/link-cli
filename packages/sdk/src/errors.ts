@@ -1,5 +1,5 @@
 import { prettifyError, ZodError, z } from 'zod';
-import type { InsightAuthorizationRemediation } from './types/index';
+import type { InsightAuthorizationRemediation } from './types/index.js';
 
 export class LinkSdkError extends Error {
   readonly code: string;

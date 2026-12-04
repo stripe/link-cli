@@ -1,15 +1,12 @@
 import { z } from 'zod';
-import type { LinkOptions } from '@/config';
-import { BaseResource } from '@/resources/base';
-import type {
-  IHoldingsResource,
-  ListHoldingsParams,
-} from '@/resources/interfaces';
+import type { LinkOptions } from '../config.js';
 import {
   HOLDING_POSITION_TYPES,
   HOLDING_TYPES,
   type HoldingsPage,
-} from '@/types/index';
+} from '../types/index.js';
+import { BaseResource } from './base.js';
+import type { IHoldingsResource, ListHoldingsParams } from './interfaces.js';
 
 const holdingsPageSchema = z.looseObject({
   data: z.array(
