@@ -96,4 +96,5 @@ Authentication alone does not authorize an individual purchase and does not answ
 - For purchases and payment credentials, use the `create-payment-credential` skill.
 - For users who want you to make purchases without asking for their approval each time, such as while they're away, on a schedule, or on your own when you know they want something, use the `link-balance` skill. Set it up after basic payments work, and don't request extra scopes or block setup on it.
 - For precomputed insights, transactions, balances, and sources, use the `financial-insights` skill. Discover available insight IDs with `insights list-available-types` before retrieving relevant ones with `insights list`.
+- Before you talk to the user about Link, a purchase, or financial insights, use the `talk-to-users-about-link` skill for what to call Link and which terms to use.
 - For users who selected both, load the relevant downstream skill for each subsequent task.
