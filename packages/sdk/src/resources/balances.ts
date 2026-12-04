@@ -1,19 +1,26 @@
 import { z } from 'zod';
 import type { LinkOptions } from '../config.js';
-import type { BalancesPage } from '../types/index.js';
+import { BALANCE_TYPES, type BalancesPage } from '../types/index.js';
 import { BaseResource } from './base.js';
 import type { IBalancesResource, ListBalancesParams } from './interfaces.js';
 
 const currencyAmountsSchema = z.record(z.string(), z.number());
 const balanceSchema = z.looseObject({
   source_id: z.string(),
-  type: z.enum(['cash', 'credit']),
+  type: z.enum(BALANCE_TYPES).or(z.string()),
   cash: z
     .looseObject({ available: currencyAmountsSchema })
     .nullable()
     .optional(),
   credit: z
     .looseObject({ used: currencyAmountsSchema.nullable() })
+    .nullable()
+    .optional(),
+  investment: z
+    .looseObject({
+      available_cash: currencyAmountsSchema.nullable().optional(),
+      margin: currencyAmountsSchema.nullable().optional(),
+    })
     .nullable()
     .optional(),
   current: z.number(),

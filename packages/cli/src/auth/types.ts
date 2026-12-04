@@ -1,10 +1,16 @@
 import type { JsonValue as LinkJsonValue } from '@stripe/link-sdk';
 
-export const SOURCE_ACTIONS = [
+// Keep ordinary discovery separate from supported explicit access requests.
+export const PUBLIC_SOURCE_ACTIONS = [
   'read_balances',
   'read_external_transactions',
   'read_link_transactions',
   'read_source_details',
+] as const;
+
+export const SOURCE_ACTIONS = [
+  ...PUBLIC_SOURCE_ACTIONS,
+  'read_holdings',
 ] as const;
 
 export type SourceAction = (typeof SOURCE_ACTIONS)[number];

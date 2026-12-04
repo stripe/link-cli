@@ -155,6 +155,36 @@ async function stopCli(child: ChildProcess): Promise<void> {
   });
 }
 
+async function startCli(extraEnv: Record<string, string> = {}): Promise<void> {
+  cli = spawn('node', [CLI_PATH, 'serve', '--port', String(servePort)], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      FI_INVESTMENTS: '',
+      LINK_ACCESS_TOKEN: VICTIM_TOKEN,
+      LINK_NO_REFRESH: '1',
+      LINK_API_BASE_URL: `http://127.0.0.1:${mockApiPort}`,
+      LINK_AUTH_BASE_URL: `http://127.0.0.1:${mockApiPort}`,
+      NO_UPDATE_NOTIFIER: '1',
+      ...extraEnv,
+    },
+  });
+  await waitForListening(cli);
+}
+
+async function mcp(method: string, params: Record<string, unknown> = {}) {
+  const response = await request('/mcp', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  expect(response.status).toBe(200);
+  return JSON.parse(response.body);
+}
+
 describe('serve command security', () => {
   beforeEach(async () => {
     apiRequests = [];
@@ -175,18 +205,7 @@ describe('serve command security', () => {
     mockApiPort = await listen(mockApi);
     servePort = await freePort();
 
-    cli = spawn('node', [CLI_PATH, 'serve', '--port', String(servePort)], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        LINK_ACCESS_TOKEN: VICTIM_TOKEN,
-        LINK_NO_REFRESH: '1',
-        LINK_API_BASE_URL: `http://127.0.0.1:${mockApiPort}`,
-        LINK_AUTH_BASE_URL: `http://127.0.0.1:${mockApiPort}`,
-        NO_UPDATE_NOTIFIER: '1',
-      },
-    });
-    await waitForListening(cli);
+    await startCli();
   });
 
   afterEach(async () => {
@@ -338,22 +357,106 @@ describe('serve command security', () => {
     },
   );
 
-  it('serves skills discovery and the advertised SKILL.md files', async () => {
-    const res = await request('/.well-known/skills/index.json');
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toContain('application/json');
-    const { skills } = JSON.parse(res.body) as { skills: { name: string }[] };
-    expect(skills.length).toBeGreaterThan(0);
-    for (const skill of skills) {
-      const markdown = await request(
-        `/.well-known/skills/${skill.name}/SKILL.md`,
-      );
-      expect(markdown.status, skill.name).toBe(200);
-      expect(markdown.headers['content-type']).toContain('text/markdown');
-      expect(markdown.body).toContain('---\n');
-    }
-    expect(apiRequests).toHaveLength(0);
-  });
+  it.each(['', '1'])(
+    'serves command skills from the startup gate %j',
+    async (gate) => {
+      if (gate) {
+        if (cli) await stopCli(cli);
+        await startCli({ FI_INVESTMENTS: gate });
+      }
+      const res = await request('/.well-known/skills/index.json');
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toContain('application/json');
+      const { skills } = JSON.parse(res.body) as { skills: { name: string }[] };
+      expect(skills.length).toBeGreaterThan(0);
+      const names = skills.map((skill) => skill.name);
+      expect(names.includes('holdings')).toBe(gate === '1');
+      expect(names.includes('tax-lots')).toBe(gate === '1');
+      for (const skill of skills) {
+        const markdown = await request(
+          `/.well-known/skills/${skill.name}/SKILL.md`,
+        );
+        expect(markdown.status, skill.name).toBe(200);
+        expect(markdown.headers['content-type']).toContain('text/markdown');
+        expect(markdown.body).toContain('---\n');
+        if (skill.name === 'auth') {
+          expect(markdown.body.includes('read_holdings')).toBe(gate === '1');
+        }
+        if (skill.name === 'sources') {
+          expect(markdown.body.includes('--category')).toBe(gate === '1');
+        }
+      }
+      expect(apiRequests).toHaveLength(0);
+    },
+  );
+
+  it.each(['', '1'])(
+    'uses the startup investment gate %j for the compiled MCP catalog',
+    async (gate) => {
+      const enabled = gate === '1';
+      if (enabled) {
+        if (cli) await stopCli(cli);
+        await startCli({ FI_INVESTMENTS: gate });
+      }
+      await initializeMcp();
+      const listing = await mcp('tools/list');
+      expect(
+        listing.result.tools.map((tool: { name: string }) => tool.name),
+      ).toContain('get_tool_details');
+      if (!enabled)
+        expect(JSON.stringify(listing)).not.toMatch(
+          /holdings|tax-lots|read_holdings/,
+        );
+      for (const name of ['holdings_list', 'tax-lots_list']) {
+        const search = await mcp('tools/call', {
+          name: 'search_tools',
+          arguments: { query: name },
+        });
+        const catalog = JSON.parse(search.result.content[0].text);
+        expect(
+          catalog.tools.some((tool: { name: string }) => tool.name === name),
+        ).toBe(enabled);
+        const details = await mcp('tools/call', {
+          name: 'get_tool_details',
+          arguments: { name },
+        });
+        if (enabled) {
+          expect(JSON.parse(details.result.content[0].text).name).toBe(name);
+        } else {
+          expect(details.result.isError).toBe(true);
+          expect(details.result.content[0].text).toContain('Unknown tool:');
+          const invocation = await mcp('tools/call', {
+            name: 'call_write_tool',
+            arguments: { name, arguments: {} },
+          });
+          expect(invocation.result.isError).toBe(true);
+          expect(invocation.result.content[0].text).toContain('Unknown tool:');
+        }
+      }
+      for (const name of ['auth_login', 'auth_upgrade', 'sources_list']) {
+        const response = await mcp('tools/call', {
+          name: 'get_tool_details',
+          arguments: { name },
+        });
+        const tool = JSON.parse(response.result.content[0].text);
+        if (name === 'sources_list') {
+          expect('category' in tool.inputSchema.properties).toBe(enabled);
+        } else {
+          expect(tool.inputSchema.properties.sourceActions.items.enum).toEqual([
+            'read_balances',
+            'read_external_transactions',
+            'read_link_transactions',
+            'read_source_details',
+            ...(enabled ? ['read_holdings'] : []),
+          ]);
+          expect(
+            JSON.stringify(tool.inputSchema).includes('read_holdings'),
+          ).toBe(enabled);
+        }
+      }
+      expect(apiRequests).toHaveLength(0);
+    },
+  );
 
   it('restricts skills routes to GET and OPTIONS', async () => {
     for (const target of [

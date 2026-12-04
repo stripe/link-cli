@@ -1,5 +1,29 @@
 # @stripe/link-cli
 
+## 1.7.1
+
+### Patch Changes
+
+- da22e1e: Update mppx to 0.22.0.
+- da22e1e: Send paid MPP requests with mppx's prepared payment instead of rebuilding the request by hand.
+- caf9bff: Accept refreshed MPP challenges that rotate the current `_mpp_nonce` field after payment approval, while continuing to reject changed payment terms.
+
+## 1.7.0
+
+### Minor Changes
+
+- 6c7bb3c: Update the supported catalog-search options in the CLI and TypeScript SDK.
+  
+  - Remove `material`, `gender`, `availability`, and grouping options (CLI `--group-by` and SDK `group_by`).
+  - Restrict sort to `relevance`, `price_asc`, or `price_desc`, and condition to `new`, `used`, or `refurbished`.
+  - Require a supported lowercase currency code when either price bound is supplied, including zero. Amounts use the currency's minor units.
+  
+  When upgrading, remove the deleted options from existing search requests and use the supported values. Free-text queries and exact-SKU filters (CLI `--id` and SDK `sku`) remain supported.
+
+### Patch Changes
+
+- 2c39d68: Build the standalone Linux ARM64 executable with Node's documented postject flow to avoid the built-in SEA builder's incompatible ELF layout on larger-page kernels.
+
 ## 1.6.1
 
 ### Patch Changes

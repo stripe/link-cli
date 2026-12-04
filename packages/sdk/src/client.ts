@@ -2,12 +2,14 @@ import type { LinkOptions } from './config.js';
 import { ApprovalPolicyResource } from './resources/approval-policy.js';
 import { AttestationsResource } from './resources/attestations.js';
 import { BalancesResource } from './resources/balances.js';
+import { HoldingsResource } from './resources/holdings.js';
 import { IdentityCredentialsResource } from './resources/identity-credentials.js';
 import { InsightsResource } from './resources/insights.js';
 import type {
   IApprovalPolicyResource,
   IAttestationsResource,
   IBalancesResource,
+  IHoldingsResource,
   IIdentityCredentialsResource,
   IInsightsResource,
   IMppResource,
@@ -16,6 +18,7 @@ import type {
   IShippingAddressResource,
   ISourcesResource,
   ISpendRequestResource,
+  ITaxLotsResource,
   ITransactionsResource,
   IUcpResource,
   IUserInfoResource,
@@ -27,6 +30,7 @@ import { ReportResource } from './resources/report.js';
 import { ShippingAddressResource } from './resources/shipping-address.js';
 import { SourcesResource } from './resources/sources.js';
 import { SpendRequestResource } from './resources/spend-request.js';
+import { TaxLotsResource } from './resources/tax-lots.js';
 import { TransactionsResource } from './resources/transactions.js';
 import { UcpResource } from './resources/ucp.js';
 import { UserInfoResource } from './resources/user-info.js';
@@ -44,6 +48,8 @@ export class Link {
   readonly insights: IInsightsResource;
   readonly sources: ISourcesResource;
   readonly balances: IBalancesResource;
+  readonly holdings: IHoldingsResource;
+  readonly taxLots: ITaxLotsResource;
   readonly webBotAuth: IWebBotAuthResource;
   readonly reports: IReportResource;
   readonly ucp: IUcpResource;
@@ -61,6 +67,8 @@ export class Link {
     this.insights = new InsightsResource(options);
     this.sources = new SourcesResource(options);
     this.balances = new BalancesResource(options);
+    this.holdings = new HoldingsResource(options);
+    this.taxLots = new TaxLotsResource(options);
     this.webBotAuth = new WebBotAuthResource(options);
     this.reports = new ReportResource(options);
     this.ucp = new UcpResource(options);

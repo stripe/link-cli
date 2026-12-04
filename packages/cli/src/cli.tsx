@@ -4,6 +4,7 @@ import { createApprovalPolicyCli } from './commands/approval-policy';
 import { createAuthCli } from './commands/auth';
 import { createBalancesCli } from './commands/balances';
 import { createDemoCli } from './commands/demo';
+import { createHoldingsCli } from './commands/holdings';
 import { createIdentityCli } from './commands/identity';
 import { createInsightsCli } from './commands/insights';
 import { createMppCli } from './commands/mpp';
@@ -14,10 +15,12 @@ import { createServeCli } from './commands/serve';
 import { createShippingAddressCli } from './commands/shipping-address';
 import { createSourcesCli } from './commands/sources';
 import { createSpendRequestCli } from './commands/spend-request';
+import { createTaxLotsCli } from './commands/tax-lots';
 import { createTestHelpersCli } from './commands/test-helpers';
 import { createTransactionsCli } from './commands/transactions';
 import { createUcpCli } from './commands/ucp';
 import { createUserInfoCli } from './commands/user-info';
+import { isExperimentalInvestmentsEnabled } from './utils/experimental-investments';
 import { buildMcpCommand } from './utils/package-runner';
 import { stripRemovedFlag } from './utils/removed-flags';
 import { ResourceFactory } from './utils/resource-factory';
@@ -65,6 +68,9 @@ const authStorage: CliAuthStorage = credentialFilePath
 const envAccessToken = process.env.LINK_ACCESS_TOKEN;
 const envRefreshToken = process.env.LINK_REFRESH_TOKEN;
 const noRefresh = Boolean(process.env.LINK_NO_REFRESH);
+const experimentalInvestments = isExperimentalInvestmentsEnabled(
+  process.env.FI_INVESTMENTS,
+);
 
 const factory = new ResourceFactory({
   verbose,
@@ -113,7 +119,13 @@ cli.command(
   }),
 );
 cli.command(
-  createAuthCli(authRepo, getUpdateInfo, authStorage, envAccessToken),
+  createAuthCli(
+    authRepo,
+    getUpdateInfo,
+    authStorage,
+    envAccessToken,
+    experimentalInvestments,
+  ),
 );
 cli.command(
   createSpendRequestCli(spendRequestRepo, authStorage, envAccessToken, {
@@ -194,6 +206,7 @@ cli.command(
     () => factory.createSourcesResource(),
     authStorage,
     envAccessToken,
+    experimentalInvestments,
   ),
 );
 cli.command(
@@ -203,6 +216,22 @@ cli.command(
     envAccessToken,
   ),
 );
+if (experimentalInvestments) {
+  cli.command(
+    createHoldingsCli(
+      () => factory.createHoldingsResource(),
+      authStorage,
+      envAccessToken,
+    ),
+  );
+  cli.command(
+    createTaxLotsCli(
+      () => factory.createTaxLotsResource(),
+      authStorage,
+      envAccessToken,
+    ),
+  );
+}
 cli.command(
   createInsightsCli(
     () => factory.createInsightsResource(),

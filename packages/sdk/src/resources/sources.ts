@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import type { LinkOptions } from '../config.js';
-import type { SourcesPage } from '../types/index.js';
+import {
+  SOURCE_CATEGORIES,
+  SOURCE_SUBCATEGORIES,
+  type SourcesPage,
+} from '../types/index.js';
 import { BaseResource } from './base.js';
 import type { ISourcesResource, ListSourcesParams } from './interfaces.js';
 
@@ -9,6 +13,12 @@ const nullableRecordSchema = z
   .nullable()
   .optional();
 const sourceSchema = z.looseObject({
+  category: z.enum(SOURCE_CATEGORIES).or(z.string()).nullable().optional(),
+  subcategory: z
+    .enum(SOURCE_SUBCATEGORIES)
+    .or(z.string())
+    .nullable()
+    .optional(),
   id: z.string().nullable().optional(),
   name: z.string().nullable().optional(),
   type: z.string().nullable().optional(),
@@ -31,6 +41,9 @@ export class SourcesResource extends BaseResource implements ISourcesResource {
   private buildUrl(params: ListSourcesParams): string {
     const url = new URL(this.endpoint);
 
+    if (params.category !== undefined) {
+      url.searchParams.set('category', params.category);
+    }
     if (params.limit !== undefined) {
       url.searchParams.set('limit', String(params.limit));
     }

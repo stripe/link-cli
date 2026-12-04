@@ -3,6 +3,7 @@ import {
   type IApprovalPolicyResource,
   type IAttestationsResource,
   type IBalancesResource,
+  type IHoldingsResource,
   type IIdentityCredentialsResource,
   type IInsightsResource,
   type IMppResource,
@@ -11,6 +12,7 @@ import {
   type IShippingAddressResource,
   type ISourcesResource,
   type ISpendRequestResource,
+  type ITaxLotsResource,
   type ITransactionsResource,
   type IUcpResource,
   type IUserInfoResource,
@@ -135,6 +137,8 @@ export class ResourceFactory {
   private insightsResource?: IInsightsResource;
   private sourcesResource?: ISourcesResource;
   private balancesResource?: IBalancesResource;
+  private holdingsResource?: IHoldingsResource;
+  private taxLotsResource?: ITaxLotsResource;
   private webBotAuthResource?: IWebBotAuthResource;
   private reportResource?: IReportResource;
   private ucpResource?: IUcpResource;
@@ -372,6 +376,20 @@ export class ResourceFactory {
 
     const resource = sanitizeResource(this.createSdkClient().balances);
     this.balancesResource = resource;
+    return resource;
+  }
+
+  createHoldingsResource(): IHoldingsResource {
+    if (this.holdingsResource) return this.holdingsResource;
+    const resource = sanitizeResource(this.createSdkClient().holdings);
+    this.holdingsResource = resource;
+    return resource;
+  }
+
+  createTaxLotsResource(): ITaxLotsResource {
+    if (this.taxLotsResource) return this.taxLotsResource;
+    const resource = sanitizeResource(this.createSdkClient().taxLots);
+    this.taxLotsResource = resource;
     return resource;
   }
 
