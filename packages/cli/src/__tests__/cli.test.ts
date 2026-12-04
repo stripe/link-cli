@@ -3702,10 +3702,14 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         }
         expect(result.exitCode).toBe(denied ? 1 : 0);
         expect(result.stdout).toContain(
-          denied
-            ? 'auth upgrade --source-actions read_holdings'
-            : 'Snapshot date: unknown',
+          denied ? 'auth upgrade --source-actions read_holdings' : 'Holding ID',
         );
+        if (!denied) {
+          expect(result.stdout).toContain('Security');
+          expect(result.stdout).toContain('Quantity');
+          expect(result.stdout).toContain('Market value');
+          expect(result.stdout).not.toContain('Snapshot date: unknown');
+        }
         const holdingsRequests = requests.filter((request) =>
           request.url.startsWith('/holdings'),
         );
