@@ -370,7 +370,7 @@ describe('serve command security', () => {
       const { skills } = JSON.parse(res.body) as { skills: { name: string }[] };
       expect(skills.length).toBeGreaterThan(0);
       const names = skills.map((skill) => skill.name);
-      expect(names.includes('holdings')).toBe(false);
+      expect(names.includes('holdings')).toBe(gate === '1');
       expect(names.includes('tax-lots')).toBe(false);
       for (const skill of skills) {
         const markdown = await request(
@@ -407,6 +407,32 @@ describe('serve command security', () => {
         expect(JSON.stringify(listing)).not.toMatch(
           /holdings|tax-lots|read_holdings/,
         );
+      for (const name of ['holdings_list']) {
+        const search = await mcp('tools/call', {
+          name: 'search_tools',
+          arguments: { query: name },
+        });
+        const catalog = JSON.parse(search.result.content[0].text);
+        expect(
+          catalog.tools.some((tool: { name: string }) => tool.name === name),
+        ).toBe(enabled);
+        const details = await mcp('tools/call', {
+          name: 'get_tool_details',
+          arguments: { name },
+        });
+        if (enabled) {
+          expect(JSON.parse(details.result.content[0].text).name).toBe(name);
+        } else {
+          expect(details.result.isError).toBe(true);
+          expect(details.result.content[0].text).toContain('Unknown tool:');
+          const invocation = await mcp('tools/call', {
+            name: 'call_write_tool',
+            arguments: { name, arguments: {} },
+          });
+          expect(invocation.result.isError).toBe(true);
+          expect(invocation.result.content[0].text).toContain('Unknown tool:');
+        }
+      }
       for (const name of ['auth_login', 'auth_upgrade', 'sources_list']) {
         const response = await mcp('tools/call', {
           name: 'get_tool_details',
