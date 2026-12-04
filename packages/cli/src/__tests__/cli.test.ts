@@ -207,6 +207,7 @@ async function runProdCliWithEnv(
         env: {
           ...process.env,
           ...EMPTY_AGENT_ENV,
+          FI_INVESTMENTS: '',
           LINK_API_BASE_URL: `http://127.0.0.1:${serverPort}`,
           LINK_AUTH_BASE_URL: `http://127.0.0.1:${serverPort}`,
           LINK_AUTH_FILE: TEST_AUTH_FILE,
@@ -3132,6 +3133,73 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     external_connection: { status: 'active' },
   };
 
+  describe('experimental investment discovery', () => {
+    it('keeps experimental instructions out of shared shipped skills and mirrors', () => {
+      for (const file of [
+        'skills/financial-insights/SKILL.md',
+        'skills/create-payment-credential/SKILL.md',
+        'packages/integrations/eve/extension/skills/financial-insights/SKILL.md',
+        'packages/integrations/eve/extension/skills/create-payment-credential/SKILL.md',
+        'packages/integrations/mastra/skills/financial-insights/SKILL.md',
+      ]) {
+        const markdown = fs.readFileSync(
+          new URL(`../../../../${file}`, import.meta.url),
+          'utf8',
+        );
+        expect(markdown, file).not.toMatch(
+          /holdings list|tax-lots list|read_holdings|sources list[^\n]*--category/,
+        );
+      }
+    });
+
+    it.each(['', '1', 'true'])(
+      'exposes commands and schemas only when gate %j is enabled',
+      async (gate) => {
+        const enabled = gate !== '';
+        const env = { FI_INVESTMENTS: gate };
+        for (const args of [['--help'], ['--schema'], ['--llms-full']]) {
+          const result = await runProdCliWithEnv(env, ...args);
+          expect(result.exitCode, args.join(' ')).toBe(0);
+          expect(result.stdout.includes('tax-lots')).toBe(false);
+          if (!enabled) expect(result.stdout).not.toContain('read_holdings');
+        }
+        for (const output of ['--help', '--schema']) {
+          const sources = await runProdCliWithEnv(
+            env,
+            'sources',
+            'list',
+            output,
+          );
+          expect(sources.exitCode).toBe(0);
+          expect(/category/.test(sources.stdout)).toBe(false);
+          for (const command of ['login', 'upgrade']) {
+            const auth = await runProdCliWithEnv(env, 'auth', command, output);
+            expect(auth.exitCode).toBe(0);
+            expect(auth.stdout.includes('read_holdings')).toBe(enabled);
+          }
+        }
+        expect(requests).toHaveLength(0);
+      },
+    );
+
+    it.each(['login', 'upgrade'])(
+      'omits hidden action guidance from invalid gate-off auth %s input',
+      async (command) => {
+        const result = await runProdCli(
+          'auth',
+          command,
+          '--source-actions',
+          'read_unknown',
+          '--json',
+        );
+        expect(result.exitCode).toBe(1);
+        expect(result.stdout + result.stderr).toContain('read_balances');
+        expect(result.stdout + result.stderr).not.toContain('read_holdings');
+        expect(requests).toHaveLength(0);
+      },
+    );
+  });
+
   describe('sources list', () => {
     it('GETs the Link API endpoint with bearer auth', async () => {
       setResponseForUrl('/sources', 200, {
@@ -3473,27 +3541,119 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       ]);
     });
 
-    it('requests all financial-insights source actions on a new login', async () => {
-      storage.clearTokens();
-      setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+    it.each(['', '1'])(
+      'requests all financial-insights source actions on a new login with gate %j',
+      async (gate) => {
+        storage.clearTokens();
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
 
-      const result = await runProdCli('auth', 'login', '--json');
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--json',
+        );
 
-      expect(result.exitCode).toBe(0);
-      const params = new URLSearchParams(
-        requests.find((r) => r.url.includes('/device/code'))?.body,
-      );
-      expect(params.getAll('authorization_details[][type]')).toEqual([
-        'source',
-      ]);
-      expect(params.getAll('authorization_details[][actions][]')).toEqual([
-        'read_balances',
-        'read_external_transactions',
-        'read_link_transactions',
-        'read_source_details',
-      ]);
-      expect(params.get('scope')).toBe('userinfo:read payment_methods.agentic');
-    });
+        expect(result.exitCode).toBe(0);
+        const params = new URLSearchParams(
+          requests.find((r) => r.url.includes('/device/code'))?.body,
+        );
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_balances',
+          'read_external_transactions',
+          'read_link_transactions',
+          'read_source_details',
+          ...(gate === '1' ? ['read_holdings'] : []),
+        ]);
+        expect(params.get('scope')).toBe(
+          'userinfo:read payment_methods.agentic',
+        );
+      },
+    );
+
+    it.each(['', '1'])(
+      'requests the financial-insights bundle with explicit --financial-insights with gate %j',
+      async (gate) => {
+        storage.clearTokens();
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--financial-insights',
+          '--json',
+        );
+
+        expect(result.exitCode).toBe(0);
+        const params = new URLSearchParams(
+          requests.find((r) => r.url.includes('/device/code'))?.body,
+        );
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_balances',
+          'read_external_transactions',
+          'read_link_transactions',
+          'read_source_details',
+          ...(gate === '1' ? ['read_holdings'] : []),
+        ]);
+      },
+    );
+
+    it.each(['', '1'])(
+      'requests only holdings when explicitly selected on login with gate %j',
+      async (gate) => {
+        storage.clearTokens();
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--source-actions',
+          'read_holdings',
+          '--json',
+        );
+
+        expect(result.exitCode).toBe(0);
+        const deviceCodeRequest = requests.find((r) =>
+          r.url.includes('/device/code'),
+        );
+        expect(deviceCodeRequest).toBeDefined();
+        const params = new URLSearchParams(deviceCodeRequest?.body);
+        expect(params.get('scope')).toBe(
+          'userinfo:read payment_methods.agentic',
+        );
+        expect(params.get('authorization_details')).toBeNull();
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_holdings',
+        ]);
+      },
+    );
+
+    it.each(['', '1'])(
+      'describes the selected bundle in login help with gate %j',
+      async (gate) => {
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--help',
+        );
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout.includes('read_holdings')).toBe(gate === '1');
+        expect(result.stdout).toContain('--no-financial-insights');
+        expect(requests).toHaveLength(0);
+      },
+    );
 
     it('omits automatic source actions with --no-financial-insights', async () => {
       storage.clearTokens();
@@ -3591,24 +3751,32 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       ]);
     });
 
-    it.each([
-      ['--financial-insights', '--source-actions', 'read_balances'],
-      ['--no-financial-insights', '--source-actions', 'read_balances'],
-      ['--financial-insights', '--authorization-detail', '{"type":"source"}'],
-      [
-        '--no-financial-insights',
-        '--authorization-detail',
-        '{"type":"source"}',
-      ],
-    ])('rejects %s with %s', async (...flags) => {
-      const result = await runProdCli('auth', 'login', ...flags, '--json');
+    describe.each(['', '1'])('with investment gate %j', (gate) => {
+      it.each([
+        ['--financial-insights', '--source-actions', 'read_balances'],
+        ['--no-financial-insights', '--source-actions', 'read_balances'],
+        ['--financial-insights', '--authorization-detail', '{"type":"source"}'],
+        [
+          '--no-financial-insights',
+          '--authorization-detail',
+          '{"type":"source"}',
+        ],
+      ])('rejects %s with %s', async (...flags) => {
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          ...flags,
+          '--json',
+        );
 
-      expect(result.exitCode).toBe(1);
-      expect(requests).toHaveLength(0);
-      expect(parseJson(result.stdout)).toMatchObject({
-        code: 'INVALID_ARGUMENT',
-        message:
-          "The --financial-insights parameter can't be used at the same time as --authorization-detail or --source-actions.",
+        expect(result.exitCode).toBe(1);
+        expect(requests).toHaveLength(0);
+        expect(parseJson(result.stdout)).toMatchObject({
+          code: 'INVALID_ARGUMENT',
+          message:
+            "The --financial-insights parameter can't be used at the same time as --authorization-detail or --source-actions.",
+        });
       });
     });
 
@@ -4047,6 +4215,93 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         'read_balances',
       ]);
     });
+
+    it.each(['', '1'])(
+      'adds holdings to existing balance access while approval is pending with gate %j',
+      async (gate) => {
+        const existingAuthorizationDetails = [
+          { type: 'source', actions: ['read_balances'] },
+        ];
+        setResponseForUrl('/device/token', 200, {
+          ...REFRESH_RESPONSE,
+          scope: 'userinfo:read payment_methods.agentic',
+          authorization_details: existingAuthorizationDetails,
+        });
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'upgrade',
+          '--source-actions',
+          'read_holdings',
+          '--json',
+        );
+
+        expect(result.exitCode).toBe(0);
+        const deviceCodeRequest = requests.find((r) =>
+          r.url.includes('/device/code'),
+        );
+        expect(deviceCodeRequest).toBeDefined();
+        const params = new URLSearchParams(deviceCodeRequest?.body);
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_holdings',
+          'read_balances',
+        ]);
+        expect(storage.getTokens()).toMatchObject({
+          ...REFRESH_RESPONSE,
+          authorization_details: existingAuthorizationDetails,
+        });
+        expect(storage.getPendingDeviceAuth()?.replaces_existing_session).toBe(
+          true,
+        );
+        expect(
+          requests.find((r) => r.url.includes('/device/revoke')),
+        ).toBeUndefined();
+      },
+    );
+
+    it.each(['', '1'])(
+      'preserves an existing holdings grant during an upgrade with gate %j',
+      async (gate) => {
+        const granted = [{ type: 'source', actions: ['read_holdings'] }];
+        storage.setTokens({
+          ...PROD_AUTH_TOKENS,
+          authorization_details: granted,
+        });
+        setResponseForUrl('/device/token', 200, {
+          ...REFRESH_RESPONSE,
+          authorization_details: granted,
+        });
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'upgrade',
+          '--source-actions',
+          'read_balances',
+          '--json',
+        );
+        expect(result.exitCode).toBe(0);
+        const params = new URLSearchParams(
+          requests.find((request) => request.url === '/device/code')?.body,
+        );
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_balances',
+          'read_holdings',
+        ]);
+        expect(storage.getTokens()?.authorization_details).toEqual(granted);
+        expect(storage.getPendingDeviceAuth()?.replaces_existing_session).toBe(
+          true,
+        );
+        expect(
+          requests.some((request) => request.url === '/device/revoke'),
+        ).toBe(false);
+      },
+    );
 
     it('warns and continues when there is no active session', async () => {
       storage.clearTokens();

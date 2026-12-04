@@ -22,7 +22,7 @@ import { sanitizeDeep } from '../../utils/sanitize-text';
 import type { UpdateInfoProvider } from '../../utils/update-info';
 import { Login } from './login';
 import { Logout } from './logout';
-import { loginOptions, statusOptions, upgradeOptions } from './schema';
+import { createAuthOptions, statusOptions } from './schema';
 import { AuthStatus } from './status';
 import { resolveAuthInfo } from './utils';
 
@@ -218,7 +218,15 @@ export function createAuthCli(
   getUpdateInfo?: UpdateInfoProvider,
   authStorage?: CliAuthStorage,
   envAccessToken?: string,
+  experimentalInvestments = false,
 ) {
+  const { loginOptions, upgradeOptions } = createAuthOptions(
+    experimentalInvestments,
+  );
+  const financialInsightsSourceActions: readonly SourceAction[] =
+    experimentalInvestments
+      ? [...DEFAULT_FINANCIAL_INSIGHTS_SOURCE_ACTIONS, 'read_holdings']
+      : DEFAULT_FINANCIAL_INSIGHTS_SOURCE_ACTIONS;
   const storage = authStorage ?? defaultStorage;
   const cli = Cli.create('auth', {
     description: 'Authentication commands',
@@ -275,7 +283,7 @@ export function createAuthCli(
         c.options.financialInsights !== false &&
         c.options.sourceActions.length === 0 &&
         authorizationDetails.length === 0
-          ? [...DEFAULT_FINANCIAL_INSIGHTS_SOURCE_ACTIONS]
+          ? [...financialInsightsSourceActions]
           : c.options.sourceActions;
 
       const existingAuth = storage.getTokens();
