@@ -204,6 +204,7 @@ cli.command(
     () => factory.createSourcesResource(),
     authStorage,
     envAccessToken,
+    experimentalInvestments,
   ),
 );
 cli.command(

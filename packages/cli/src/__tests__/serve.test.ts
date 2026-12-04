@@ -383,7 +383,7 @@ describe('serve command security', () => {
           expect(markdown.body.includes('read_holdings')).toBe(gate === '1');
         }
         if (skill.name === 'sources') {
-          expect(markdown.body.includes('--category')).toBe(false);
+          expect(markdown.body.includes('--category')).toBe(gate === '1');
         }
       }
       expect(apiRequests).toHaveLength(0);
@@ -414,7 +414,7 @@ describe('serve command security', () => {
         });
         const tool = JSON.parse(response.result.content[0].text);
         if (name === 'sources_list') {
-          expect('category' in tool.inputSchema.properties).toBe(false);
+          expect('category' in tool.inputSchema.properties).toBe(enabled);
         } else {
           expect(tool.inputSchema.properties.sourceActions.items.enum).toEqual([
             'read_balances',

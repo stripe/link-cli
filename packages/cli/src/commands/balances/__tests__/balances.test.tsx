@@ -1,6 +1,6 @@
 import type { BalancesPage, IBalancesResource } from '@stripe/link-sdk';
 import { render } from 'ink-testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeResource } from '../../../utils/resource-factory';
 import { BalancesList } from '../list';
 
@@ -12,6 +12,28 @@ function makeResource(page: BalancesPage): IBalancesResource {
     list: vi.fn(async () => page),
   } as unknown as IBalancesResource);
 }
+
+const originalColumns = Object.getOwnPropertyDescriptor(
+  process.stdout,
+  'columns',
+);
+
+function renderAtWidth(tree: Parameters<typeof render>[0], width = 200) {
+  Object.defineProperty(process.stdout, 'columns', {
+    configurable: true,
+    value: width,
+  });
+  const result = render(tree);
+  Object.defineProperty(result.stdout, 'columns', { value: width });
+  result.stdout.emit('resize');
+  return result;
+}
+
+afterEach(() => {
+  if (originalColumns)
+    Object.defineProperty(process.stdout, 'columns', originalColumns);
+  else Reflect.deleteProperty(process.stdout, 'columns');
+});
 
 describe('balances list component', () => {
   it('renders balance details', async () => {
@@ -165,4 +187,183 @@ describe('balances list component', () => {
       expect(frame).toContain('--starting-after csmrpd_2');
     });
   });
+
+  it('preserves the baseline cash and credit frame byte-for-byte', async () => {
+    const resource = makeResource({
+      data: [
+        {
+          source_id: 'csmrpd_1',
+          type: 'cash',
+          cash: { available: { usd: 12500 } },
+          current: 13000,
+          currency: 'usd',
+          as_of: '2026-07-14T00:00:00Z',
+        },
+        {
+          source_id: 'csmrpd_2',
+          type: 'credit',
+          credit: { used: { usd: 5000 } },
+          current: 10000,
+          currency: 'usd',
+          as_of: '2026-07-14T00:00:00Z',
+        },
+      ],
+      has_more: false,
+    });
+    const { lastFrame } = render(
+      <BalancesList resource={resource} onComplete={() => {}} />,
+    );
+    await vi.waitFor(() =>
+      expect(lastFrame()).toBe(
+        'Balances\n\n  Source name   Source ID         Balance type  Current balance  Currency\n  -----------------------------------------------------------------------\n  -             csmrpd_1          cash          $130.00          usd\n  -             csmrpd_2          credit        $100.00          usd\n\nhas_more: false',
+      ),
+    );
+  });
+
+  it('distinguishes investment portfolio value, available cash, and margin', async () => {
+    const { lastFrame } = renderAtWidth(
+      <BalancesList
+        resource={makeResource({
+          data: [
+            {
+              source_id: 'csmrpd_investment',
+              type: 'investment',
+              current: 100000,
+              currency: 'usd',
+              as_of: '2026-11-15',
+              investment: {
+                available_cash: { usd: 12000 },
+                margin: { usd: 30000 },
+              },
+            },
+          ],
+        })}
+        onComplete={() => {}}
+      />,
+    );
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain('Details');
+      const row =
+        frame.split('\n').find((line) => line.includes('csmrpd_investment')) ??
+        '';
+      expect(row).toContain(
+        'Portfolio value: $1,000.00 · Cash: $120.00 · Margin: $300.00',
+      );
+    });
+  });
+
+  it.each([
+    [null, ['Cash: unknown', 'Margin: unknown'], []],
+    [{ available_cash: null }, ['Cash: unknown'], ['Margin:']],
+    [{ margin: { usd: 0 } }, ['Margin: $0.00'], ['Cash:']],
+    [{}, [], ['Cash:', 'Margin:']],
+  ] as const)(
+    'keeps unknown and omitted investment amounts distinct: %j',
+    async (investment, expected, absent) => {
+      const { lastFrame } = renderAtWidth(
+        <BalancesList
+          resource={makeResource({
+            data: [
+              {
+                source_id: 'csmrpd_investment',
+                type: 'investment',
+                current: 100000,
+                currency: 'usd',
+                as_of: '2026-11-15',
+                investment,
+              },
+            ],
+          })}
+          onComplete={() => {}}
+        />,
+      );
+      await vi.waitFor(() => {
+        expect(lastFrame()).toContain('Portfolio value: $1,000.00');
+        for (const text of expected) expect(lastFrame()).toContain(text);
+        for (const text of absent) expect(lastFrame()).not.toContain(text);
+      });
+    },
+  );
+
+  it('labels an investment portfolio when the nested data is omitted', async () => {
+    const { lastFrame } = renderAtWidth(
+      <BalancesList
+        resource={makeResource({
+          data: [
+            {
+              source_id: 'csmrpd_investment',
+              type: 'investment',
+              current: 100000,
+              currency: 'usd',
+              as_of: '2026-11-15',
+            },
+          ],
+        })}
+        onComplete={() => {}}
+      />,
+    );
+    await vi.waitFor(() => {
+      expect(lastFrame()).toContain('Portfolio value: $1,000.00');
+      expect(lastFrame()).not.toContain('Cash:');
+      expect(lastFrame()).not.toContain('Margin:');
+    });
+  });
+
+  it.each([80, 100, 200])(
+    'keeps mixed balances on single rows at width %i',
+    async (width) => {
+      const { lastFrame } = renderAtWidth(
+        <BalancesList
+          resource={makeResource({
+            data: [
+              {
+                source_id: 'inv',
+                name: 'Brokerage',
+                type: 'investment',
+                current: 100000,
+                currency: 'usd',
+                as_of: '2026-11-15',
+                investment: {
+                  available_cash: { usd: 12000 },
+                  margin: { usd: 0 },
+                },
+              },
+              {
+                source_id: 'cash',
+                name: 'Checking',
+                type: 'cash',
+                current: 13000,
+                currency: 'usd',
+                as_of: '2026-11-15',
+              },
+            ],
+            has_more: true,
+          })}
+          onComplete={() => {}}
+        />,
+        width,
+      );
+      await vi.waitFor(() => {
+        const frame = lastFrame() ?? '';
+        const lines = frame.split('\n');
+        const header = lines.find((line) => line.includes('Details')) ?? '';
+        expect(header).toContain('Details');
+        const investment = lines.filter((line) => line.includes('Brokerage'));
+        const cash = lines.filter((line) => line.includes('Checking'));
+        expect(investment).toHaveLength(1);
+        expect(cash).toHaveLength(1);
+        expect(cash[0].slice(header.indexOf('Details')).trim()).toBe('');
+        expect(investment[0]).toContain('$1,000.00');
+        expect(cash[0]).toContain('$130.00');
+        for (const line of lines)
+          expect(line.length).toBeLessThanOrEqual(width);
+        expect(frame).toContain('--starting-after cash');
+        if (width === 200)
+          expect(investment[0]).toContain(
+            'Portfolio value: $1,000.00 · Cash: $120.00 · Margin: $0.00',
+          );
+      });
+    },
+  );
 });

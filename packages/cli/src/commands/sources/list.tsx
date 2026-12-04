@@ -23,6 +23,8 @@ interface SourceRow {
   key: string;
   name: string;
   type: string;
+  category?: string;
+  subcategory?: string;
   id: string;
   capabilities: string;
   external: string;
@@ -94,16 +96,34 @@ function sourceRow(source: Source, index: number): SourceRow {
     key: sourceId(source, index),
     name: source.name ?? '-',
     type: source.type ?? '-',
+    category: source.category === null ? 'unknown' : source.category,
+    subcategory: source.subcategory === null ? 'unknown' : source.subcategory,
     id: sourceId(source, index),
     capabilities,
     external,
   };
 }
 
-function tableColumns(): TableColumn[] {
+function tableColumns(showCategories: boolean): TableColumn[] {
   return [
     { label: 'Name', value: (row) => row.name, minWidth: 14, maxWidth: 36 },
     { label: 'Type', value: (row) => row.type, minWidth: 10, maxWidth: 14 },
+    ...(showCategories
+      ? [
+          {
+            label: 'Category',
+            value: (row: SourceRow) => row.category ?? '-',
+            minWidth: 10,
+            maxWidth: 18,
+          },
+          {
+            label: 'Subcategory',
+            value: (row: SourceRow) => row.subcategory ?? '-',
+            minWidth: 11,
+            maxWidth: 18,
+          },
+        ]
+      : []),
     { label: 'ID', value: (row) => row.id, minWidth: 16, maxWidth: 48 },
     {
       label: 'Capabilities',
@@ -152,9 +172,21 @@ function distributeWidths(
 }
 
 function renderTableRows(rows: SourceRow[], terminalWidth: number) {
-  const columns = tableColumns();
+  const showCategories = rows.some(
+    (row) => row.category !== undefined || row.subcategory !== undefined,
+  );
+  const columns = tableColumns(showCategories);
   const availableWidth = contentWidth(terminalWidth);
   const widths = distributeWidths(columns, availableWidth);
+  if (showCategories) {
+    const budget = Math.max(
+      columns.length,
+      availableWidth - COLUMN_GAP.length * (columns.length - 1),
+    );
+    while (widths.reduce((sum, width) => sum + width, 0) > budget) {
+      widths[widths.indexOf(Math.max(...widths))] -= 1;
+    }
+  }
   const headerRow = columns
     .map((column, index) => formatCell(column.label, widths[index]))
     .join(COLUMN_GAP)
