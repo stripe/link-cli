@@ -371,7 +371,7 @@ describe('serve command security', () => {
       expect(skills.length).toBeGreaterThan(0);
       const names = skills.map((skill) => skill.name);
       expect(names.includes('holdings')).toBe(gate === '1');
-      expect(names.includes('tax-lots')).toBe(false);
+      expect(names.includes('tax-lots')).toBe(gate === '1');
       for (const skill of skills) {
         const markdown = await request(
           `/.well-known/skills/${skill.name}/SKILL.md`,
@@ -407,7 +407,7 @@ describe('serve command security', () => {
         expect(JSON.stringify(listing)).not.toMatch(
           /holdings|tax-lots|read_holdings/,
         );
-      for (const name of ['holdings_list']) {
+      for (const name of ['holdings_list', 'tax-lots_list']) {
         const search = await mcp('tools/call', {
           name: 'search_tools',
           arguments: { query: name },
