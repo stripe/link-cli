@@ -17,6 +17,14 @@ function makeResource(page: TransactionsPage): ITransactionsResource {
   } as unknown as ITransactionsResource);
 }
 
+function renderAtWidth(tree: Parameters<typeof render>[0], width: number) {
+  const result = render(tree);
+  // ink-testing-library otherwise always renders into a 100-column stream.
+  Object.defineProperty(result.stdout, 'columns', { value: width });
+  result.stdout.emit('resize');
+  return result;
+}
+
 function transaction(overrides: Partial<Transaction> = {}): Transaction {
   return {
     id: 'lbctxn_1',
@@ -166,17 +174,13 @@ describe('transactions list component', () => {
         unit_price: 1234,
         fees: 7,
       },
-      'Investment: reinvest | Quantity: 0.1000000001 | Unit price: $12.34 | Fees: $0.07',
+      'Reinvest · 0.1000000001 × $12.34 · Fees $0.07',
     ],
-    [
-      { type: 'buy' },
-      'Investment: buy | Quantity: unknown | Unit price: unknown | Fees: unknown',
-    ],
-    [
-      { type: null, quantity_decimal: null, unit_price: null, fees: null },
-      'Investment: unknown | Quantity: unknown | Unit price: unknown | Fees: unknown',
-    ],
-    [null, 'Investment: unknown'],
+    [{ type: 'buy' }, 'Buy'],
+    [{ quantity_decimal: '0', unit_price: 0, fees: 0 }, '0 × $0.00'],
+    [{ quantity_decimal: '0.1000000001' }, 'Qty 0.1000000001'],
+    [{ unit_price: 1234 }, 'Unit price $12.34'],
+    [{ fees: 7 }, 'Fees $0.07'],
   ])(
     'shows sparse investment details without numeric quantity conversion: %j',
     async (investment_details, expected) => {
@@ -185,20 +189,121 @@ describe('transactions list component', () => {
         value: 160,
       });
       try {
-        const { lastFrame } = render(
+        const { lastFrame } = renderAtWidth(
           <TransactionsList
             resource={makeResource({
               data: [transaction({ investment_details })],
             })}
             onComplete={() => {}}
           />,
+          160,
         );
-        await vi.waitFor(() => expect(lastFrame()).toContain(expected));
+        await vi.waitFor(() => {
+          const frame = lastFrame() ?? '';
+          expect(frame).toContain('Details');
+          const row = frame
+            .split('\n')
+            .find((line) => line.includes('2026-06-08'));
+          expect(row).toContain(expected);
+          expect(frame).not.toContain('unknown');
+          expect(frame).not.toContain('Investment:');
+          expect(frame).not.toContain('Fees $0.00');
+        });
       } finally {
         Object.defineProperty(process.stdout, 'columns', {
           configurable: true,
           value: undefined,
         });
+      }
+    },
+  );
+
+  it.each([
+    undefined,
+    null,
+    {},
+    { type: null, quantity_decimal: null, unit_price: null, fees: null },
+    { fees: 0 },
+  ])(
+    'omits the Details column when the page has no displayable details: %j',
+    async (investment_details) => {
+      const { lastFrame } = render(
+        <TransactionsList
+          resource={makeResource({
+            data: [transaction({ investment_details })],
+          })}
+          onComplete={() => {}}
+        />,
+      );
+      await vi.waitFor(() => {
+        expect(lastFrame()).toContain('Chase');
+        expect(lastFrame()).not.toContain('Details');
+        expect(lastFrame()).not.toContain('unknown');
+      });
+    },
+  );
+
+  it.each([80, 100, 160])(
+    'keeps mixed transactions on single aligned rows at width %i',
+    async (width) => {
+      const descriptor = Object.getOwnPropertyDescriptor(
+        process.stdout,
+        'columns',
+      );
+      Object.defineProperty(process.stdout, 'columns', {
+        configurable: true,
+        value: width,
+      });
+      try {
+        const { lastFrame } = renderAtWidth(
+          <TransactionsList
+            resource={makeResource({
+              data: [
+                transaction({
+                  description: 'Groceries',
+                  investment_details: undefined,
+                }),
+                transaction({
+                  id: 'lbctxn_2',
+                  description: 'REINVESTMENT',
+                  investment_details: {
+                    type: 'buy',
+                    quantity_decimal: '9.14',
+                    unit_price: 7122,
+                  },
+                }),
+                transaction({
+                  id: 'lbctxn_3',
+                  description: 'Transfer',
+                  investment_details: null,
+                }),
+              ],
+              has_more: true,
+            })}
+            onComplete={() => {}}
+          />,
+          width,
+        );
+        await vi.waitFor(() => {
+          const frame = lastFrame() ?? '';
+          expect(frame).toContain('Details');
+          const lines = frame.split('\n');
+          const header = lines.find((line) => line.includes('Details')) ?? '';
+          const detailsOffset = header.indexOf('Details');
+          const rows = lines.filter((line) => line.includes('2026-06-08'));
+          expect(rows).toHaveLength(3);
+          expect(rows[0].slice(detailsOffset).trim()).toBe('');
+          expect(rows[1].slice(detailsOffset)).toMatch(/^Buy/);
+          expect(rows[2].slice(detailsOffset).trim()).toBe('');
+          for (const line of lines)
+            expect(line.length).toBeLessThanOrEqual(width);
+          expect(frame).toContain('--starting-after lbctxn_3');
+          if (width === 160) expect(rows[1]).toContain('Buy · 9.14 × $71.22');
+        });
+      } finally {
+        if (descriptor)
+          Object.defineProperty(process.stdout, 'columns', descriptor);
+        else Reflect.deleteProperty(process.stdout, 'columns');
       }
     },
   );

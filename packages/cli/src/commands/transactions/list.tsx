@@ -48,19 +48,30 @@ function formatCell(
     : truncated.padEnd(width);
 }
 
-function investmentLine(transaction: Transaction): string | null {
+function investmentDetails(transaction: Transaction): string {
   const details = transaction.investment_details;
-  if (details === undefined) return null;
-  if (details === null) return 'Investment: unknown';
+  if (details == null) return '';
+  const parts: string[] = [];
+  if (details.type) {
+    parts.push(details.type.charAt(0).toUpperCase() + details.type.slice(1));
+  }
   const price =
     details.unit_price == null
-      ? 'unknown'
+      ? null
       : formatAmount(details.unit_price, transaction.currency);
-  const fees =
-    details.fees == null
-      ? 'unknown'
-      : formatAmount(details.fees, transaction.currency);
-  return `Investment: ${details.type ?? 'unknown'} | Quantity: ${details.quantity_decimal ?? 'unknown'} | Unit price: ${price} | Fees: ${fees}`;
+  if (details.quantity_decimal != null) {
+    parts.push(
+      price === null
+        ? `Qty ${details.quantity_decimal}`
+        : `${details.quantity_decimal} × ${price}`,
+    );
+  } else if (price !== null) {
+    parts.push(`Unit price ${price}`);
+  }
+  if (details.fees != null && details.fees !== 0) {
+    parts.push(`Fees ${formatAmount(details.fees, transaction.currency)}`);
+  }
+  return parts.join(' · ');
 }
 
 export const TransactionsList: React.FC<TransactionsListProps> = ({
@@ -76,6 +87,8 @@ export const TransactionsList: React.FC<TransactionsListProps> = ({
       ? transactions[transactions.length - 1].id
       : null;
   const terminalWidth = process.stdout.columns ?? 100;
+  const details = transactions.map(investmentDetails);
+  const showDetails = details.some((value) => value.length > 0);
   const descriptionWidth = Math.max(
     MIN_DESCRIPTION_WIDTH,
     terminalWidth -
@@ -87,23 +100,53 @@ export const TransactionsList: React.FC<TransactionsListProps> = ({
       COLUMN_GAP.length * 4,
   );
 
-  const headerRow = [
-    formatCell('Date', DATE_WIDTH),
-    formatCell('Amount', AMOUNT_WIDTH, 'right'),
-    formatCell('Status', STATUS_WIDTH),
-    formatCell('Category', CATEGORY_WIDTH),
-    formatCell('Description', descriptionWidth),
-  ].join(COLUMN_GAP);
+  const widths = [
+    DATE_WIDTH,
+    AMOUNT_WIDTH,
+    STATUS_WIDTH,
+    CATEGORY_WIDTH,
+    descriptionWidth,
+  ];
+  if (showDetails) {
+    const flexibleWidth = descriptionWidth - COLUMN_GAP.length;
+    widths[4] = Math.max(
+      MIN_DESCRIPTION_WIDTH,
+      Math.floor(flexibleWidth * 0.4),
+    );
+    widths.push(Math.max(24, flexibleWidth - widths[4]));
+    const availableWidth = Math.max(
+      widths.length,
+      terminalWidth -
+        HORIZONTAL_PADDING -
+        COLUMN_GAP.length * (widths.length - 1),
+    );
+    // Keep a single physical row even when the terminal is narrow.
+    while (widths.reduce((sum, width) => sum + width, 0) > availableWidth) {
+      const widest = widths.indexOf(Math.max(...widths));
+      widths[widest] -= 1;
+    }
+  }
+  const formatRow = (cells: string[]) =>
+    cells
+      .map((cell, index) =>
+        formatCell(cell, widths[index], index === 1 ? 'right' : 'left'),
+      )
+      .join(COLUMN_GAP);
+  const headers = ['Date', 'Amount', 'Status', 'Category', 'Description'];
+  if (showDetails) headers.push('Details');
+  const headerRow = formatRow(headers);
   const separatorRow = '-'.repeat(headerRow.length);
-  const rows = transactions.map((txn) =>
-    [
-      formatCell(txn.created_date, DATE_WIDTH),
-      formatCell(formatAmount(txn.amount, txn.currency), AMOUNT_WIDTH, 'right'),
-      formatCell(txn.status, STATUS_WIDTH),
-      formatCell(txn.category ?? '', CATEGORY_WIDTH),
-      formatCell(txn.description, descriptionWidth),
-    ].join(COLUMN_GAP),
-  );
+  const rows = transactions.map((txn, index) => {
+    const cells = [
+      txn.created_date,
+      formatAmount(txn.amount, txn.currency),
+      txn.status,
+      txn.category ?? '',
+      txn.description,
+    ];
+    if (showDetails) cells.push(details[index]);
+    return formatRow(cells);
+  });
 
   if (status === 'loading') {
     return (
@@ -138,15 +181,9 @@ export const TransactionsList: React.FC<TransactionsListProps> = ({
       <Box flexDirection="column" marginTop={1} paddingX={2}>
         <Text bold>{headerRow}</Text>
         <Text dimColor>{separatorRow}</Text>
-        {rows.map((row, index) => {
-          const details = investmentLine(transactions[index]);
-          return (
-            <Box key={transactions[index].id} flexDirection="column">
-              <Text>{row}</Text>
-              {details !== null ? <Text dimColor>{details}</Text> : null}
-            </Box>
-          );
-        })}
+        {rows.map((row, index) => (
+          <Text key={transactions[index].id}>{row}</Text>
+        ))}
       </Box>
       {page?.has_more !== undefined ? (
         <Box flexDirection="column" marginTop={1}>
