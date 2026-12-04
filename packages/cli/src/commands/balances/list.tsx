@@ -98,28 +98,64 @@ export const BalancesList: React.FC<BalancesListProps> = ({
 
   const idWidth = sourceIdWidth(balances);
   const accountNameWidth = nameWidth(balances);
-  const headerRow = [
-    formatCell('Source name', accountNameWidth),
-    formatCell('Source ID', idWidth),
-    formatCell('Balance type', TYPE_WIDTH),
-    formatCell('Current balance', CURRENT_WIDTH),
-    formatCell('Currency', CURRENCY_WIDTH),
-  ].join(COLUMN_GAP);
-  const separatorRow = '-'.repeat(headerRow.length);
-  const rows = balances.map((balance) =>
-    [
-      formatCell(accountName(balance), accountNameWidth),
-      formatCell(balance.source_id ?? '-', idWidth),
-      formatCell(balance.type ?? '-', TYPE_WIDTH),
-      formatCell(
-        balance.current != null
-          ? formatAmount(balance.current, balance.currency)
-          : '-',
-        CURRENT_WIDTH,
-      ),
-      formatCell(balance.currency ?? '-', CURRENCY_WIDTH),
-    ].join(COLUMN_GAP),
+  const details = balances.map((balance) =>
+    investmentLines(balance).join(' · '),
   );
+  const showDetails = details.some((value) => value.length > 0);
+  const headers = [
+    'Source name',
+    'Source ID',
+    'Balance type',
+    'Current balance',
+    'Currency',
+  ];
+  const widths = [
+    accountNameWidth,
+    idWidth,
+    TYPE_WIDTH,
+    CURRENT_WIDTH,
+    CURRENCY_WIDTH,
+  ];
+  if (showDetails) {
+    headers.push('Details');
+    const budget =
+      (process.stdout.columns ?? 140) -
+      4 -
+      COLUMN_GAP.length * (headers.length - 1);
+    widths.push(
+      Math.max(28, budget - widths.reduce((sum, width) => sum + width, 0)),
+    );
+    // Share limited space between names, IDs, and descriptive metadata.
+    while (widths.reduce((sum, width) => sum + width, 0) > budget) {
+      const candidates = [0, 1, 5].filter(
+        (index) => widths[index] > headers[index].length,
+      );
+      if (candidates.length === 0) break;
+      const widest = candidates.reduce((previous, index) =>
+        widths[index] > widths[previous] ? index : previous,
+      );
+      widths[widest] -= 1;
+    }
+  }
+  const formatRow = (cells: string[]) =>
+    cells
+      .map((cell, index) => formatCell(cell, widths[index]))
+      .join(COLUMN_GAP);
+  const headerRow = formatRow(headers);
+  const separatorRow = '-'.repeat(headerRow.length);
+  const rows = balances.map((balance, index) => {
+    const cells = [
+      accountName(balance),
+      balance.source_id ?? '-',
+      balance.type ?? '-',
+      balance.current != null
+        ? formatAmount(balance.current, balance.currency)
+        : '-',
+      balance.currency ?? '-',
+    ];
+    if (showDetails) cells.push(details[index]);
+    return formatRow(cells);
+  });
 
   if (status === 'loading') {
     return (
@@ -155,17 +191,9 @@ export const BalancesList: React.FC<BalancesListProps> = ({
         <Text bold>{headerRow}</Text>
         <Text dimColor>{separatorRow}</Text>
         {rows.map((row, index) => (
-          <Box
-            key={balances[index].source_id ?? `balance-${index}`}
-            flexDirection="column"
-          >
-            <Text>{row}</Text>
-            {investmentLines(balances[index]).map((line) => (
-              <Text key={line} dimColor>
-                {line}
-              </Text>
-            ))}
-          </Box>
+          <Text key={balances[index].source_id ?? `balance-${index}`}>
+            {row}
+          </Text>
         ))}
       </Box>
       {page?.has_more !== undefined ? (
