@@ -10,7 +10,7 @@ const REQUEST = {
   currency: 'usd',
   decimals: 2,
   paymentMethodTypes: ['card'],
-  networkId: 'net_001',
+  methodDetails: { networkId: 'net_001' },
 };
 const CHALLENGE: Challenge.Challenge = {
   id: 'ch_001',
@@ -598,7 +598,10 @@ describe('MppResource#pay with an approved challenge', () => {
       'payment method list',
       { request: { ...REQUEST, paymentMethodTypes: ['bank_account', 'card'] } },
     ],
-    ['network', { request: { ...REQUEST, networkId: 'net_002' } }],
+    [
+      'network',
+      { request: { ...REQUEST, methodDetails: { networkId: 'net_002' } } },
+    ],
     ['an added request field', { request: { ...REQUEST, merchant: 'new' } }],
     [
       'a removed request field',
@@ -607,7 +610,7 @@ describe('MppResource#pay with an approved challenge', () => {
           amount: '1000',
           currency: 'usd',
           paymentMethodTypes: ['card'],
-          networkId: 'net_001',
+          methodDetails: { networkId: 'net_001' },
         },
       },
     ],
