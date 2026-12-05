@@ -1,5 +1,48 @@
 # @stripe/link-cli
 
+## 1.7.1
+
+### Patch Changes
+
+- da22e1e: Update mppx to 0.22.0.
+- da22e1e: Send paid MPP requests with mppx's prepared payment instead of rebuilding the request by hand.
+- caf9bff: Accept refreshed MPP challenges that rotate the current `_mpp_nonce` field after payment approval, while continuing to reject changed payment terms.
+
+## 1.7.0
+
+### Minor Changes
+
+- 6c7bb3c: Update the supported catalog-search options in the CLI and TypeScript SDK.
+  
+  - Remove `material`, `gender`, `availability`, and grouping options (CLI `--group-by` and SDK `group_by`).
+  - Restrict sort to `relevance`, `price_asc`, or `price_desc`, and condition to `new`, `used`, or `refurbished`.
+  - Require a supported lowercase currency code when either price bound is supplied, including zero. Amounts use the currency's minor units.
+  
+  When upgrading, remove the deleted options from existing search requests and use the supported values. Free-text queries and exact-SKU filters (CLI `--id` and SDK `sku`) remain supported.
+
+### Patch Changes
+
+- 2c39d68: Build the standalone Linux ARM64 executable with Node's documented postject flow to avoid the built-in SEA builder's incompatible ELF layout on larger-page kernels.
+
+## 1.6.1
+
+### Patch Changes
+
+- f1a1b64: Add a `link-balance` skill for paying with Link balance and using an approval policy to make purchases below the user's approval threshold without asking each time, for delayed, scheduled, unattended, or proactive purchases. Update the `create-payment-credential` and `link-cli` skills to point agents to it. Agents check `eligible_for_balance` from `user-info retrieve` before offering Link balance setup. Update the `--use-approval-policy` help text to say it requires your own Link OAuth client ID.
+- 5be4275: Fix Mexican RFC verification status parsing and complete regional step-up action types. Preserve existing server-provided verification actions and URLs.
+
+## 1.6.0
+
+### Minor Changes
+
+- fb93282: Add `link.mpp` to the SDK so agents can buy from sellers over the Machine Payment Protocol:
+  - `decode(request)` returns a URL's payment challenge
+  - `pay(request, { spendRequestId, approvedChallenge })` pays the challenge with a shared payment token from an approved spend request, refusing a challenge whose terms changed since `decode`
+  
+  The Eve extension and Mastra integration add matching `mpp_decode` and `mpp_pay` tools. `link-cli mpp pay` and `mpp decode` now call the SDK interfaces rather than implementing their own logic.
+  
+  `link-cli mpp pay` now also checks the re-fetched challenge's amount, currency, and network against the spend request.
+
 ## 1.5.1
 
 ### Patch Changes

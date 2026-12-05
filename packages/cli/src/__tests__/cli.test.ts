@@ -4,6 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import type { NextActionType } from '@stripe/link-sdk';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Storage } from '../auth/storage';
 
@@ -178,6 +179,10 @@ async function runProdCli(...args: string[]): Promise<CliResult> {
   return runProdCliWithEnv({}, ...args);
 }
 
+async function runInvestmentCli(...args: string[]): Promise<CliResult> {
+  return runProdCliWithEnv({ FI_INVESTMENTS: '1' }, ...args);
+}
+
 async function runShell(command: string): Promise<CliResult> {
   try {
     const { stdout, stderr } = await execFileAsync('bash', ['-c', command], {
@@ -206,6 +211,7 @@ async function runProdCliWithEnv(
         env: {
           ...process.env,
           ...EMPTY_AGENT_ENV,
+          FI_INVESTMENTS: '',
           LINK_API_BASE_URL: `http://127.0.0.1:${serverPort}`,
           LINK_AUTH_BASE_URL: `http://127.0.0.1:${serverPort}`,
           LINK_AUTH_FILE: TEST_AUTH_FILE,
@@ -2093,14 +2099,34 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         expires_at: '2026-11-05T12:00:00Z',
       };
 
-      it.each(['requires_action', 'failed'])(
-        'projects only the %s action through the authenticated GET',
-        async (status) => {
+      it.each(
+        (
+          [
+            'partner_auth_challenge',
+            'credit_file_match_ca',
+            'rfc_verification_mx',
+            'doc_upload_ca',
+          ] satisfies readonly NextActionType[]
+        ).flatMap((type) =>
+          ['requires_action', 'failed'].map((status) => ({ type, status })),
+        ),
+      )(
+        'projects $type from $status through the authenticated GET',
+        async ({ type, status }) => {
+          const projectedAction = {
+            ...nextAction,
+            type,
+            resolution:
+              type === 'partner_auth_challenge'
+                ? 'auto_resume'
+                : 'create_new_spend_request_after_completion',
+            action_url: `https://app.link.com/finish_setup?verify=${type}&nonce=a%2Bb&callback=%2Fdone#step`,
+          };
           setNextResponse(200, {
             ...BASE_REQUEST,
             status,
             status_details: {
-              [status]: { code: 'verification', next_action: nextAction },
+              [status]: { code: 'verification', next_action: projectedAction },
             },
             shared_payment_token: { id: 'secret-token' },
             card: {
@@ -2121,15 +2147,18 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           );
           expect(result.exitCode).toBe(0);
           expect(parseJson(result.stdout)).toEqual([
-            { next_action: nextAction },
+            { next_action: projectedAction },
           ]);
+          expect(result.stdout).not.toContain('secret-token');
+          expect(result.stdout).not.toContain('card_secret');
+          expect(result.stdout).not.toContain('4000009990001984');
           expect(requests).toHaveLength(1);
           expect(lastRequest.method).toBe('GET');
           expect(lastRequest.url).toBe(`/spend_requests/${BASE_REQUEST.id}`);
           expect(lastRequest.headers.authorization).toBe(
             `Bearer ${PROD_AUTH_TOKENS.access_token}`,
           );
-          expect(result.stderr).not.toContain(nextAction.action_url);
+          expect(result.stderr).not.toContain(projectedAction.action_url);
         },
       );
 
@@ -2993,6 +3022,42 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
   });
 
   describe('transactions list', () => {
+    it('preserves full, sparse, unknown and omitted investment details in one complete JSON page', async () => {
+      const page = {
+        data: [
+          {
+            ...SAMPLE_TRANSACTION,
+            id: 'lbctxn_full',
+            investment_details: {
+              type: 'reinvest',
+              quantity_decimal: '0.1000000001',
+              unit_price: 1234,
+              fees: 7,
+            },
+          },
+          {
+            ...SAMPLE_TRANSACTION,
+            id: 'lbctxn_sparse',
+            investment_details: { type: 'buy' },
+          },
+          {
+            ...SAMPLE_TRANSACTION,
+            id: 'lbctxn_unknown',
+            investment_details: null,
+          },
+          { ...SAMPLE_TRANSACTION, id: 'lbctxn_old' },
+        ],
+        has_more: true,
+      };
+      setNextResponse(200, page);
+      const result = await runProdCli('transactions', 'list', '--json');
+      expect(result.exitCode).toBe(0);
+      expect(parseJson(result.stdout)).toEqual(page);
+      expect(
+        requests.filter((request) => request.url.startsWith('/transactions')),
+      ).toHaveLength(1);
+    });
+
     it('GETs the Link API endpoint with bearer auth', async () => {
       setResponseForUrl('/transactions', 200, {
         data: [SAMPLE_TRANSACTION],
@@ -3108,7 +3173,128 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     external_connection: { status: 'active' },
   };
 
+  describe('experimental investment discovery', () => {
+    it('keeps experimental instructions out of shared shipped skills and mirrors', () => {
+      for (const file of [
+        'skills/financial-insights/SKILL.md',
+        'skills/create-payment-credential/SKILL.md',
+        'packages/integrations/eve/extension/skills/financial-insights/SKILL.md',
+        'packages/integrations/eve/extension/skills/create-payment-credential/SKILL.md',
+        'packages/integrations/mastra/skills/financial-insights/SKILL.md',
+      ]) {
+        const markdown = fs.readFileSync(
+          new URL(`../../../../${file}`, import.meta.url),
+          'utf8',
+        );
+        expect(markdown, file).not.toMatch(
+          /holdings list|tax-lots list|read_holdings|sources list[^\n]*--category/,
+        );
+      }
+    });
+
+    it.each(['', '1', 'true'])(
+      'exposes commands and schemas only when gate %j is enabled',
+      async (gate) => {
+        const enabled = gate !== '';
+        const env = { FI_INVESTMENTS: gate };
+        for (const args of [['--help'], ['--schema'], ['--llms-full']]) {
+          const result = await runProdCliWithEnv(env, ...args);
+          expect(result.exitCode, args.join(' ')).toBe(0);
+          expect(result.stdout.includes('holdings')).toBe(enabled);
+          expect(result.stdout.includes('tax-lots')).toBe(enabled);
+          if (!enabled) expect(result.stdout).not.toContain('read_holdings');
+        }
+        for (const output of ['--help', '--schema']) {
+          const sources = await runProdCliWithEnv(
+            env,
+            'sources',
+            'list',
+            output,
+          );
+          expect(sources.exitCode).toBe(0);
+          expect(/category/.test(sources.stdout)).toBe(enabled);
+          for (const command of ['login', 'upgrade']) {
+            const auth = await runProdCliWithEnv(env, 'auth', command, output);
+            expect(auth.exitCode).toBe(0);
+            expect(auth.stdout.includes('read_holdings')).toBe(enabled);
+          }
+          for (const command of ['holdings', 'tax-lots']) {
+            const investment = await runProdCliWithEnv(
+              env,
+              command,
+              'list',
+              output,
+            );
+            expect(investment.exitCode).toBe(
+              enabled || output === '--help' ? 0 : 1,
+            );
+            if (!enabled && output === '--help') {
+              expect(investment.stdout).not.toMatch(/holdings|tax-lots/);
+            }
+          }
+        }
+        expect(requests).toHaveLength(0);
+      },
+    );
+
+    it.each([
+      ['holdings', 'list', '--source', 'src_test'],
+      ['tax-lots', 'list', '--holding', 'holding_test'],
+      ['sources', 'list', '--category', 'investment'],
+    ])(
+      'rejects gate-off %s commands and options before any API call',
+      async (...args) => {
+        const result = await runProdCli(...args, '--json');
+        expect(result.exitCode).toBe(1);
+        expect(requests).toHaveLength(0);
+      },
+    );
+
+    it.each(['login', 'upgrade'])(
+      'omits hidden action guidance from invalid gate-off auth %s input',
+      async (command) => {
+        const result = await runProdCli(
+          'auth',
+          command,
+          '--source-actions',
+          'read_unknown',
+          '--json',
+        );
+        expect(result.exitCode).toBe(1);
+        expect(result.stdout + result.stderr).toContain('read_balances');
+        expect(result.stdout + result.stderr).not.toContain('read_holdings');
+        expect(requests).toHaveLength(0);
+      },
+    );
+  });
+
   describe('sources list', () => {
+    it.each(['investment', 'future_category'])(
+      'passes through category %s and returns the complete page',
+      async (category) => {
+        const page = {
+          data: [{ ...SAMPLE_SOURCE, category, subcategory: null }],
+          has_more: true,
+        };
+        setNextResponse(200, page);
+        const result = await runInvestmentCli(
+          'sources',
+          'list',
+          '--category',
+          category,
+          '--limit',
+          '1',
+          '--json',
+        );
+        expect(result.exitCode).toBe(0);
+        expect(lastRequest.url).toBe(`/sources?category=${category}&limit=1`);
+        expect(parseJson(result.stdout)).toEqual(page);
+        expect(
+          requests.filter((request) => request.url.startsWith('/sources')),
+        ).toHaveLength(1);
+      },
+    );
+
     it('GETs the Link API endpoint with bearer auth', async () => {
       setResponseForUrl('/sources', 200, {
         data: [SAMPLE_SOURCE],
@@ -3245,7 +3431,622 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     as_of: '2026-07-14T00:00:00Z',
   };
 
+  const SAMPLE_HOLDING = {
+    id: 'fchold_1',
+    source_id: 'csmrpd_1',
+    description: null,
+    security_name: null,
+    total_market_value: { usd: 12500 },
+    quantity: 0.25,
+    as_of_date: null,
+    position_type: 'long',
+    type: 'crypto',
+  };
+  describe('holdings list', () => {
+    it('returns one complete page with exact source and cursor flags without traversal', async () => {
+      const page = { data: [SAMPLE_HOLDING], has_more: true };
+      setNextResponse(200, page);
+      const result = await runInvestmentCli(
+        'holdings',
+        'list',
+        '--source',
+        'csmrpd_1',
+        '--limit',
+        '1',
+        '--starting-after',
+        'fchold_earlier',
+        '--format',
+        'json',
+      );
+      expect(result.exitCode).toBe(0);
+      expect(lastRequest.url).toBe(
+        '/holdings?source=csmrpd_1&limit=1&starting_after=fchold_earlier',
+      );
+      expect(lastRequest.method).toBe('GET');
+      expect(parseJson(result.stdout)).toEqual(page);
+      expect(requests).toHaveLength(1);
+    });
+    it('accepts the reverse cursor and returns an empty page', async () => {
+      const page = { data: [], has_more: false };
+      setNextResponse(200, page);
+      const result = await runInvestmentCli(
+        'holdings',
+        'list',
+        '--source',
+        'csmrpd_1',
+        '--ending-before',
+        'fchold_later',
+        '--json',
+      );
+      expect(result.exitCode).toBe(0);
+      expect(lastRequest.url).toBe(
+        '/holdings?source=csmrpd_1&ending_before=fchold_later',
+      );
+      expect(parseJson(result.stdout)).toEqual(page);
+      expect(requests).toHaveLength(1);
+    });
+    it.each(
+      [
+        [],
+        ['--source', ''],
+        ['--source', 'csmrpd_1', '--limit', '0'],
+        ['--source', 'csmrpd_1', '--limit', '101'],
+        ['--source', 'csmrpd_1', '--limit', '1.5'],
+        [
+          '--source',
+          'csmrpd_1',
+          '--starting-after',
+          'a',
+          '--ending-before',
+          'b',
+        ],
+      ].map((flags) => [flags] as const),
+    )(
+      'validates required source, bounds and exclusive cursors through incur: %j',
+      async (flags) => {
+        const result = await runInvestmentCli(
+          'holdings',
+          'list',
+          ...flags,
+          '--json',
+        );
+        expect(result.exitCode).toBe(1);
+        expect(parseJson(result.stdout)).toMatchObject({
+          code: 'VALIDATION_ERROR',
+        });
+        expect(requests).toHaveLength(0);
+      },
+    );
+    it('preserves missing-permission details and safe upgrade continuation without device auth', async () => {
+      setNextResponse(403, {
+        error: {
+          code: 'missing_permissions',
+          message: '\x1b[2JHoldings\rdenied',
+          authorization_remediation: {
+            authorization_details: [
+              { type: 'source', actions: ['read_holdings'] },
+            ],
+          },
+        },
+      });
+      const result = await runInvestmentCli(
+        'holdings',
+        'list',
+        '--source',
+        'csmrpd_1',
+        '--json',
+      );
+      expect(result.exitCode).toBe(1);
+      const output = parseJson(result.stdout);
+      expect(output).toMatchObject({
+        code: 'missing_permissions',
+        message: 'Holdingsdenied',
+        cta: {
+          commands: [
+            { command: 'link-cli auth upgrade --source-actions read_holdings' },
+          ],
+        },
+      });
+      expect(JSON.stringify(output)).toContain(
+        'auth upgrade --source-actions read_holdings',
+      );
+      expect(result.stdout + result.stderr).not.toContain('\x1b[2J');
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.url).toBe('/holdings?source=csmrpd_1');
+      expect(requests.some((request) => request.url.includes('/device/'))).toBe(
+        false,
+      );
+    });
+    it.each([
+      'holdings_not_supported',
+      'holdings_not_ready',
+      'holdings_retrieval_failed',
+    ])('keeps %s distinct from empty and missing access', async (code) => {
+      setNextResponse(409, { error: { code } });
+      const result = await runInvestmentCli(
+        'holdings',
+        'list',
+        '--source',
+        'csmrpd_1',
+        '--json',
+      );
+      expect(result.exitCode).toBe(1);
+      expect(parseJson(result.stdout)).toMatchObject({ code, message: code });
+      expect(result.stdout + result.stderr).not.toContain('auth upgrade');
+      expect(requests).toHaveLength(1);
+    });
+    it('does not expose raw bodies or create remediation from malformed details', async () => {
+      setNextResponse(403, {
+        error: {
+          code: 'missing_permissions',
+          secret: 'PRIVATE_PAYLOAD',
+          authorization_remediation: { scope: 'invalid' },
+        },
+      });
+      const result = await runInvestmentCli(
+        'holdings',
+        'list',
+        '--source',
+        'csmrpd_1',
+        '--json',
+      );
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout + result.stderr).not.toContain('PRIVATE_PAYLOAD');
+      expect(result.stdout + result.stderr).not.toContain('auth upgrade');
+    });
+    it('uses a safe generic message for non-JSON API errors', async () => {
+      let count = 0;
+      const rawServer = http.createServer((_req, res) => {
+        count += 1;
+        res.writeHead(502);
+        res.end('PRIVATE_NON_JSON_PAYLOAD');
+      });
+      await new Promise<void>((resolve) =>
+        rawServer.listen(0, '127.0.0.1', resolve),
+      );
+      try {
+        const port = (rawServer.address() as { port: number }).port;
+        const result = await runProdCliWithEnv(
+          {
+            FI_INVESTMENTS: '1',
+            LINK_API_BASE_URL: `http://127.0.0.1:${port}`,
+          },
+          'holdings',
+          'list',
+          '--source',
+          'csmrpd_1',
+          '--json',
+        );
+        expect(result.exitCode).toBe(1);
+        expect(parseJson(result.stdout)).toMatchObject({
+          code: 'api_error',
+          message: 'Failed to list holdings (502)',
+        });
+        expect(result.stdout + result.stderr).not.toContain(
+          'PRIVATE_NON_JSON_PAYLOAD',
+        );
+        expect(count).toBe(1);
+      } finally {
+        await new Promise<void>((resolve) => rawServer.close(() => resolve()));
+      }
+    });
+    it.skipIf(process.platform === 'win32').each([false, true])(
+      'finishes human listing with one request and expected exit status (denied=%s)',
+      async (denied) => {
+        // Human startup checks npm metadata before registering commands.
+        setResponseForUrl('/@stripe%2Flink-cli', 200, {
+          name: '@stripe/link-cli',
+          'dist-tags': { latest: CLI_VERSION },
+          versions: { [CLI_VERSION]: { version: CLI_VERSION } },
+        });
+        setNextResponse(
+          denied ? 403 : 200,
+          denied
+            ? {
+                error: {
+                  code: 'missing_permissions',
+                  message: 'Holdings denied',
+                  authorization_remediation: {
+                    authorization_details: [
+                      { type: 'source', actions: ['read_holdings'] },
+                    ],
+                  },
+                },
+              }
+            : { data: [SAMPLE_HOLDING], has_more: true },
+        );
+        const runner = new URL('./fixtures/run-in-pty.py', import.meta.url)
+          .pathname;
+        let result: CliResult;
+        try {
+          const output = await execFileAsync(
+            'python3',
+            [
+              runner,
+              process.execPath,
+              CLI_PATH,
+              'holdings',
+              'list',
+              '--source',
+              'csmrpd_1',
+            ],
+            {
+              env: {
+                ...process.env,
+                ...EMPTY_AGENT_ENV,
+                FI_INVESTMENTS: '1',
+                LINK_API_BASE_URL: `http://127.0.0.1:${serverPort}`,
+                LINK_AUTH_BASE_URL: `http://127.0.0.1:${serverPort}`,
+                LINK_AUTH_FILE: TEST_AUTH_FILE,
+                XDG_DATA_HOME: '/tmp/link-cli-test-empty',
+                npm_config_registry: `http://127.0.0.1:${serverPort}`,
+              },
+              timeout: CLI_TIMEOUT_MS,
+            },
+          );
+          result = {
+            stdout: output.stdout,
+            stderr: output.stderr,
+            exitCode: 0,
+          };
+        } catch (error) {
+          const output = error as {
+            stdout?: string;
+            stderr?: string;
+            code?: number;
+          };
+          result = {
+            stdout: output.stdout ?? '',
+            stderr: output.stderr ?? '',
+            exitCode: output.code ?? 1,
+          };
+        }
+        expect(result.exitCode).toBe(denied ? 1 : 0);
+        expect(result.stdout).toContain(
+          denied ? 'auth upgrade --source-actions read_holdings' : 'Holding ID',
+        );
+        if (!denied) {
+          expect(result.stdout).toContain('Security');
+          expect(result.stdout).toContain('Quantity');
+          expect(result.stdout).toContain('Market value');
+          expect(result.stdout).not.toContain('Snapshot date: unknown');
+        }
+        const holdingsRequests = requests.filter((request) =>
+          request.url.startsWith('/holdings'),
+        );
+        expect(holdingsRequests).toHaveLength(1);
+        expect(holdingsRequests[0]?.url).toBe('/holdings?source=csmrpd_1');
+        expect(
+          requests.some((request) => request.url.includes('/device/')),
+        ).toBe(false);
+      },
+    );
+    it('requires authentication before requesting holdings', async () => {
+      storage.clearTokens();
+      const result = await runInvestmentCli(
+        'holdings',
+        'list',
+        '--source',
+        'csmrpd_1',
+        '--json',
+      );
+      expect(result.exitCode).toBe(1);
+      expect(parseJson(result.stdout)).toMatchObject({
+        code: 'NOT_AUTHENTICATED',
+      });
+      expect(requests).toHaveLength(0);
+    });
+  });
+
+  const SAMPLE_TAX_LOT = {
+    id: 'fclot_1',
+    purchased_date: '2026-01-15',
+    cost_basis: null,
+    quantity: 0.25,
+  };
+  describe('tax-lots list', () => {
+    it('returns one complete page with exact holding, purchase-date and cursor flags', async () => {
+      const page = {
+        data: [
+          SAMPLE_TAX_LOT,
+          { ...SAMPLE_TAX_LOT, id: 'fclot_zero', cost_basis: 0 },
+        ],
+        has_more: true,
+      };
+      setNextResponse(200, page);
+      const result = await runInvestmentCli(
+        'tax-lots',
+        'list',
+        '--holding',
+        'fchold_1',
+        '--limit',
+        '2',
+        '--starting-after',
+        'fclot_before',
+        '--start-date',
+        '2026-01-01',
+        '--end-date',
+        '2026-01-31',
+        '--json',
+      );
+      expect(result.exitCode).toBe(0);
+      expect(lastRequest.url).toBe(
+        '/tax_lots?holding=fchold_1&limit=2&starting_after=fclot_before&start_date=2026-01-01&end_date=2026-01-31',
+      );
+      expect(parseJson(result.stdout)).toEqual(page);
+      expect(requests).toHaveLength(1);
+    });
+    it('accepts a reverse cursor and a successful empty page', async () => {
+      setNextResponse(200, { data: [], has_more: false });
+      const result = await runInvestmentCli(
+        'tax-lots',
+        'list',
+        '--holding',
+        'fchold_1',
+        '--ending-before',
+        'fclot_after',
+        '--json',
+      );
+      expect(result.exitCode).toBe(0);
+      expect(lastRequest.url).toBe(
+        '/tax_lots?holding=fchold_1&ending_before=fclot_after',
+      );
+      expect(parseJson(result.stdout)).toEqual({ data: [], has_more: false });
+      expect(requests).toHaveLength(1);
+    });
+    it.each(
+      [
+        [],
+        ['--holding', ''],
+        ['--holding', 'fchold_1', '--limit', '0'],
+        ['--holding', 'fchold_1', '--limit', '101'],
+        ['--holding', 'fchold_1', '--limit', '1.5'],
+        [
+          '--holding',
+          'fchold_1',
+          '--starting-after',
+          'a',
+          '--ending-before',
+          'b',
+        ],
+        ['--holding', 'fchold_1', '--start-date', 'bad'],
+        ['--holding', 'fchold_1', '--end-date', '2026-1-1'],
+      ].map((flags) => [flags] as const),
+    )(
+      'validates required holding, bounds, cursors and date format: %j',
+      async (flags) => {
+        const result = await runInvestmentCli(
+          'tax-lots',
+          'list',
+          ...flags,
+          '--json',
+        );
+        expect(result.exitCode).toBe(1);
+        expect(parseJson(result.stdout)).toMatchObject({
+          code: 'VALIDATION_ERROR',
+        });
+        expect(requests).toHaveLength(0);
+      },
+    );
+    it('returns sanitized permission errors with an explicit upgrade continuation and no auth request', async () => {
+      setNextResponse(403, {
+        error: {
+          code: 'missing_permissions',
+          message: '\x1b[2JTax lots\rdenied',
+          authorization_remediation: {
+            authorization_details: [
+              { type: 'source', actions: ['read_holdings'] },
+            ],
+          },
+        },
+      });
+      const result = await runInvestmentCli(
+        'tax-lots',
+        'list',
+        '--holding',
+        'fchold_1',
+        '--json',
+      );
+      expect(result.exitCode).toBe(1);
+      expect(parseJson(result.stdout)).toMatchObject({
+        code: 'missing_permissions',
+        message: 'Tax lotsdenied',
+        cta: {
+          commands: [
+            { command: 'link-cli auth upgrade --source-actions read_holdings' },
+          ],
+        },
+      });
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.url).toBe('/tax_lots?holding=fchold_1');
+      expect(requests.some((request) => request.url.includes('/device/'))).toBe(
+        false,
+      );
+    });
+    it.each([
+      'holdings_not_supported',
+      'holdings_not_ready',
+      'holdings_retrieval_failed',
+    ])('keeps %s distinct from a successful empty page', async (code) => {
+      setNextResponse(409, { error: { code } });
+      const result = await runInvestmentCli(
+        'tax-lots',
+        'list',
+        '--holding',
+        'fchold_1',
+        '--json',
+      );
+      expect(result.exitCode).toBe(1);
+      expect(parseJson(result.stdout)).toMatchObject({ code, message: code });
+      expect(result.stdout + result.stderr).not.toContain('auth upgrade');
+      expect(requests).toHaveLength(1);
+    });
+    it('does not expose malformed API payloads as a human message', async () => {
+      setNextResponse(502, { private: 'PRIVATE_TAX_LOT_PAYLOAD' });
+      const result = await runInvestmentCli(
+        'tax-lots',
+        'list',
+        '--holding',
+        'fchold_1',
+        '--json',
+      );
+      expect(result.exitCode).toBe(1);
+      expect(parseJson(result.stdout)).toMatchObject({
+        code: 'api_error',
+        message: 'Failed to list tax lots (502)',
+      });
+      expect(result.stdout + result.stderr).not.toContain(
+        'PRIVATE_TAX_LOT_PAYLOAD',
+      );
+    });
+    it.skipIf(process.platform === 'win32').each([false, true])(
+      'finishes human listing with one request and expected exit status (denied=%s)',
+      async (denied) => {
+        // Human startup checks npm metadata before registering commands.
+        setResponseForUrl('/@stripe%2Flink-cli', 200, {
+          name: '@stripe/link-cli',
+          'dist-tags': { latest: CLI_VERSION },
+          versions: { [CLI_VERSION]: { version: CLI_VERSION } },
+        });
+        setNextResponse(
+          denied ? 403 : 200,
+          denied
+            ? {
+                error: {
+                  code: 'missing_permissions',
+                  message: 'Tax lots denied',
+                  authorization_remediation: {
+                    authorization_details: [
+                      { type: 'source', actions: ['read_holdings'] },
+                    ],
+                  },
+                },
+              }
+            : { data: [SAMPLE_TAX_LOT], has_more: true },
+        );
+        const runner = new URL('./fixtures/run-in-pty.py', import.meta.url)
+          .pathname;
+        let result: CliResult;
+        try {
+          const output = await execFileAsync(
+            'python3',
+            [
+              runner,
+              process.execPath,
+              CLI_PATH,
+              'tax-lots',
+              'list',
+              '--holding',
+              'fchold_1',
+            ],
+            {
+              env: {
+                ...process.env,
+                ...EMPTY_AGENT_ENV,
+                FI_INVESTMENTS: '1',
+                LINK_API_BASE_URL: `http://127.0.0.1:${serverPort}`,
+                LINK_AUTH_BASE_URL: `http://127.0.0.1:${serverPort}`,
+                LINK_AUTH_FILE: TEST_AUTH_FILE,
+                XDG_DATA_HOME: '/tmp/link-cli-test-empty',
+                npm_config_registry: `http://127.0.0.1:${serverPort}`,
+              },
+              timeout: CLI_TIMEOUT_MS,
+            },
+          );
+          result = {
+            stdout: output.stdout,
+            stderr: output.stderr,
+            exitCode: 0,
+          };
+        } catch (error) {
+          const output = error as {
+            stdout?: string;
+            stderr?: string;
+            code?: number;
+          };
+          result = {
+            stdout: output.stdout ?? '',
+            stderr: output.stderr ?? '',
+            exitCode: output.code ?? 1,
+          };
+        }
+        expect(result.exitCode).toBe(denied ? 1 : 0);
+        expect(result.stdout).toContain(
+          denied
+            ? 'auth upgrade --source-actions read_holdings'
+            : 'Cost basis: unknown',
+        );
+        const lotRequests = requests.filter((request) =>
+          request.url.startsWith('/tax_lots'),
+        );
+        expect(lotRequests).toHaveLength(1);
+        expect(lotRequests[0]?.url).toBe('/tax_lots?holding=fchold_1');
+        expect(
+          requests.some((request) => request.url.includes('/device/')),
+        ).toBe(false);
+      },
+    );
+
+    it('requires authentication before requesting tax lots', async () => {
+      storage.clearTokens();
+      const result = await runInvestmentCli(
+        'tax-lots',
+        'list',
+        '--holding',
+        'fchold_1',
+        '--json',
+      );
+      expect(result.exitCode).toBe(1);
+      expect(parseJson(result.stdout)).toMatchObject({
+        code: 'NOT_AUTHENTICATED',
+      });
+      expect(requests).toHaveLength(0);
+    });
+  });
+
   describe('balances list', () => {
+    it('returns distinct investment balances and unknown fields without collapsing null or omission in JSON', async () => {
+      const page = {
+        data: [
+          {
+            ...SAMPLE_BALANCE,
+            type: 'investment',
+            current: 100000,
+            investment: {
+              available_cash: { usd: 12000 },
+              margin: { usd: 30000 },
+            },
+          },
+          {
+            ...SAMPLE_BALANCE,
+            source_id: 'csmrpd_unknown',
+            type: 'investment',
+            investment: null,
+          },
+          {
+            ...SAMPLE_BALANCE,
+            source_id: 'csmrpd_sparse',
+            type: 'investment',
+            investment: { available_cash: null },
+          },
+          {
+            ...SAMPLE_BALANCE,
+            source_id: 'csmrpd_omitted',
+            type: 'investment',
+          },
+          { ...SAMPLE_BALANCE, source_id: 'csmrpd_future', type: 'loan' },
+        ],
+        has_more: true,
+      };
+      setNextResponse(200, page);
+      const result = await runProdCli('balances', 'list', '--json');
+      expect(result.exitCode).toBe(0);
+      expect(parseJson(result.stdout)).toEqual(page);
+      expect(
+        requests.filter((request) => request.url.startsWith('/balances')),
+      ).toHaveLength(1);
+    });
+
     it('GETs the Link API endpoint with bearer auth', async () => {
       setResponseForUrl('/balances', 200, {
         data: [SAMPLE_BALANCE],
@@ -3449,27 +4250,119 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       ]);
     });
 
-    it('requests all financial-insights source actions on a new login', async () => {
-      storage.clearTokens();
-      setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+    it.each(['', '1'])(
+      'requests all financial-insights source actions on a new login with gate %j',
+      async (gate) => {
+        storage.clearTokens();
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
 
-      const result = await runProdCli('auth', 'login', '--json');
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--json',
+        );
 
-      expect(result.exitCode).toBe(0);
-      const params = new URLSearchParams(
-        requests.find((r) => r.url.includes('/device/code'))?.body,
-      );
-      expect(params.getAll('authorization_details[][type]')).toEqual([
-        'source',
-      ]);
-      expect(params.getAll('authorization_details[][actions][]')).toEqual([
-        'read_balances',
-        'read_external_transactions',
-        'read_link_transactions',
-        'read_source_details',
-      ]);
-      expect(params.get('scope')).toBe('userinfo:read payment_methods.agentic');
-    });
+        expect(result.exitCode).toBe(0);
+        const params = new URLSearchParams(
+          requests.find((r) => r.url.includes('/device/code'))?.body,
+        );
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_balances',
+          'read_external_transactions',
+          'read_link_transactions',
+          'read_source_details',
+          ...(gate === '1' ? ['read_holdings'] : []),
+        ]);
+        expect(params.get('scope')).toBe(
+          'userinfo:read payment_methods.agentic',
+        );
+      },
+    );
+
+    it.each(['', '1'])(
+      'requests the financial-insights bundle with explicit --financial-insights with gate %j',
+      async (gate) => {
+        storage.clearTokens();
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--financial-insights',
+          '--json',
+        );
+
+        expect(result.exitCode).toBe(0);
+        const params = new URLSearchParams(
+          requests.find((r) => r.url.includes('/device/code'))?.body,
+        );
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_balances',
+          'read_external_transactions',
+          'read_link_transactions',
+          'read_source_details',
+          ...(gate === '1' ? ['read_holdings'] : []),
+        ]);
+      },
+    );
+
+    it.each(['', '1'])(
+      'requests only holdings when explicitly selected on login with gate %j',
+      async (gate) => {
+        storage.clearTokens();
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--source-actions',
+          'read_holdings',
+          '--json',
+        );
+
+        expect(result.exitCode).toBe(0);
+        const deviceCodeRequest = requests.find((r) =>
+          r.url.includes('/device/code'),
+        );
+        expect(deviceCodeRequest).toBeDefined();
+        const params = new URLSearchParams(deviceCodeRequest?.body);
+        expect(params.get('scope')).toBe(
+          'userinfo:read payment_methods.agentic',
+        );
+        expect(params.get('authorization_details')).toBeNull();
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_holdings',
+        ]);
+      },
+    );
+
+    it.each(['', '1'])(
+      'describes the selected bundle in login help with gate %j',
+      async (gate) => {
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          '--help',
+        );
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout.includes('read_holdings')).toBe(gate === '1');
+        expect(result.stdout).toContain('--no-financial-insights');
+        expect(requests).toHaveLength(0);
+      },
+    );
 
     it('omits automatic source actions with --no-financial-insights', async () => {
       storage.clearTokens();
@@ -3567,24 +4460,32 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       ]);
     });
 
-    it.each([
-      ['--financial-insights', '--source-actions', 'read_balances'],
-      ['--no-financial-insights', '--source-actions', 'read_balances'],
-      ['--financial-insights', '--authorization-detail', '{"type":"source"}'],
-      [
-        '--no-financial-insights',
-        '--authorization-detail',
-        '{"type":"source"}',
-      ],
-    ])('rejects %s with %s', async (...flags) => {
-      const result = await runProdCli('auth', 'login', ...flags, '--json');
+    describe.each(['', '1'])('with investment gate %j', (gate) => {
+      it.each([
+        ['--financial-insights', '--source-actions', 'read_balances'],
+        ['--no-financial-insights', '--source-actions', 'read_balances'],
+        ['--financial-insights', '--authorization-detail', '{"type":"source"}'],
+        [
+          '--no-financial-insights',
+          '--authorization-detail',
+          '{"type":"source"}',
+        ],
+      ])('rejects %s with %s', async (...flags) => {
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'login',
+          ...flags,
+          '--json',
+        );
 
-      expect(result.exitCode).toBe(1);
-      expect(requests).toHaveLength(0);
-      expect(parseJson(result.stdout)).toMatchObject({
-        code: 'INVALID_ARGUMENT',
-        message:
-          "The --financial-insights parameter can't be used at the same time as --authorization-detail or --source-actions.",
+        expect(result.exitCode).toBe(1);
+        expect(requests).toHaveLength(0);
+        expect(parseJson(result.stdout)).toMatchObject({
+          code: 'INVALID_ARGUMENT',
+          message:
+            "The --financial-insights parameter can't be used at the same time as --authorization-detail or --source-actions.",
+        });
       });
     });
 
@@ -4024,6 +4925,93 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       ]);
     });
 
+    it.each(['', '1'])(
+      'adds holdings to existing balance access while approval is pending with gate %j',
+      async (gate) => {
+        const existingAuthorizationDetails = [
+          { type: 'source', actions: ['read_balances'] },
+        ];
+        setResponseForUrl('/device/token', 200, {
+          ...REFRESH_RESPONSE,
+          scope: 'userinfo:read payment_methods.agentic',
+          authorization_details: existingAuthorizationDetails,
+        });
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'upgrade',
+          '--source-actions',
+          'read_holdings',
+          '--json',
+        );
+
+        expect(result.exitCode).toBe(0);
+        const deviceCodeRequest = requests.find((r) =>
+          r.url.includes('/device/code'),
+        );
+        expect(deviceCodeRequest).toBeDefined();
+        const params = new URLSearchParams(deviceCodeRequest?.body);
+        expect(params.getAll('authorization_details[][type]')).toEqual([
+          'source',
+        ]);
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_holdings',
+          'read_balances',
+        ]);
+        expect(storage.getTokens()).toMatchObject({
+          ...REFRESH_RESPONSE,
+          authorization_details: existingAuthorizationDetails,
+        });
+        expect(storage.getPendingDeviceAuth()?.replaces_existing_session).toBe(
+          true,
+        );
+        expect(
+          requests.find((r) => r.url.includes('/device/revoke')),
+        ).toBeUndefined();
+      },
+    );
+
+    it.each(['', '1'])(
+      'preserves an existing holdings grant during an upgrade with gate %j',
+      async (gate) => {
+        const granted = [{ type: 'source', actions: ['read_holdings'] }];
+        storage.setTokens({
+          ...PROD_AUTH_TOKENS,
+          authorization_details: granted,
+        });
+        setResponseForUrl('/device/token', 200, {
+          ...REFRESH_RESPONSE,
+          authorization_details: granted,
+        });
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+        const result = await runProdCliWithEnv(
+          { FI_INVESTMENTS: gate },
+          'auth',
+          'upgrade',
+          '--source-actions',
+          'read_balances',
+          '--json',
+        );
+        expect(result.exitCode).toBe(0);
+        const params = new URLSearchParams(
+          requests.find((request) => request.url === '/device/code')?.body,
+        );
+        expect(params.getAll('authorization_details[][actions][]')).toEqual([
+          'read_balances',
+          'read_holdings',
+        ]);
+        expect(storage.getTokens()?.authorization_details).toEqual(granted);
+        expect(storage.getPendingDeviceAuth()?.replaces_existing_session).toBe(
+          true,
+        );
+        expect(
+          requests.some((request) => request.url === '/device/revoke'),
+        ).toBe(false);
+      },
+    );
+
     it('warns and continues when there is no active session', async () => {
       storage.clearTokens();
       setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
@@ -4254,6 +5242,11 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         status: 'doc_upload_ca',
         action_url: 'https://example.com/verify/document',
       },
+      {
+        status: 'rfc_verification_mx',
+        action_url:
+          'https://app.link.com/finish_setup?verify=rfc_verification_mx&intended_email=test%40example.com&nonce=a%2Bb#rfc',
+      },
       { status: 'pending', action_url: null },
     ])('passes through $status in user-info JSON', async (stepUp) => {
       setResponseForUrl('/userinfo', 200, {
@@ -4270,6 +5263,10 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       expect(result.exitCode).toBe(0);
       const output = parseJson(result.stdout) as Record<string, unknown>;
       expect(output.agent_wallet_verification_requirement).toEqual(stepUp);
+      expect(output).not.toHaveProperty('agent_wallet_step_up');
+      expect(result.stderr).not.toContain(
+        stepUp.action_url ?? 'rfc_verification_mx',
+      );
       const userInfoRequest = requests.find((r) => r.url === '/userinfo');
       expect(userInfoRequest?.headers.authorization).toBe(
         `Bearer ${ENV_TOKEN}`,
@@ -4387,6 +5384,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       credential_type: 'shared_payment_token',
       shared_payment_token: 'spt_test_abc123',
       network_id: 'net_001',
+      amount: 1000,
+      currency: 'usd',
     };
 
     const WWW_AUTHENTICATE_STRIPE = [
@@ -4597,6 +5596,9 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         ...APPROVED_SPT_REQUEST,
         status: 'pending_approval',
       });
+      setMerchantResponse(402, '{"error":"payment required"}', {
+        'www-authenticate': WWW_AUTHENTICATE_STRIPE,
+      });
 
       const result = await runProdCli(
         'mpp',
@@ -4759,6 +5761,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           status: 'approved',
           credential_type: 'shared_payment_token',
           network_id: 'net_001',
+          amount: 1000,
+          currency: 'usd',
         });
         setMerchantResponse(402, '{"error":"payment required"}', {
           'www-authenticate': WWW_AUTHENTICATE_STRIPE,
@@ -5065,6 +6069,18 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           'sneakers',
           '--brand',
           'Acme',
+          '--condition',
+          'new',
+          '--condition',
+          'used',
+          '--sort',
+          'price_desc',
+          '--price-min',
+          '0',
+          '--currency',
+          'usd',
+          '--include-facets',
+          '--test',
           '--limit',
           '5',
           '--json',
@@ -5073,8 +6089,20 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         expect(result.exitCode).toBe(0);
         expect(lastRequest.method).toBe('GET');
         expect(lastRequest.url).toContain('/ucp/catalog/search');
-        expect(lastRequest.url).toContain('query=sneakers');
+        const parsed = new URL(lastRequest.url, 'http://localhost');
+        expect(parsed.searchParams.get('query')).toBe('sneakers');
         expect(lastRequest.url).toContain('brand%5B%5D=Acme');
+        expect(parsed.searchParams.getAll('condition[]')).toEqual([
+          'new',
+          'used',
+        ]);
+        expect(parsed.searchParams.get('sort')).toBe('price_desc');
+        expect(parsed.searchParams.get('price_min')).toBe('0');
+        expect(parsed.searchParams.get('currency')).toBe('usd');
+        expect(parsed.searchParams.get('include_facets')).toBe('true');
+        expect(parsed.searchParams.get('test')).toBe('true');
+        expect(parsed.searchParams.get('offset')).toBe('0');
+        expect(parsed.searchParams.get('limit')).toBe('5');
         expect(lastRequest.headers.authorization).toBe(
           'Bearer prod_test_access_token',
         );
@@ -5082,6 +6110,22 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         const output = parseJson(result.stdout) as Record<string, unknown>;
         const data = output.data as Record<string, unknown>[];
         expect(data[0].sku_id).toBe('sku_1');
+
+        storage.clearAll();
+        const denied = await runProdCliWithEnv(
+          { LINK_ACCESS_TOKEN: '' },
+          'ucp',
+          'catalog',
+          'search',
+          '--query',
+          'sneakers',
+          '--json',
+        );
+        expect(denied.exitCode).toBe(1);
+        expect(parseJson(denied.stdout)).toMatchObject({
+          code: 'NOT_AUTHENTICATED',
+        });
+        expect(requests).toHaveLength(1);
       });
 
       it('maps --business to the business search parameter', async () => {
@@ -5128,15 +6172,24 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         expect(lastRequest.url).toContain('sku=sku_1');
       });
 
-      it('rejects the removed --sku search option', async () => {
+      it.each([
+        ['--sku', 'sku_1'],
+        ['--material', 'cotton'],
+        ['--gender', 'unisex'],
+        ['--availability', 'in_stock'],
+        ['--group-by', 'merchant'],
+        ['--sort', 'rating_desc'],
+        ['--sort', 'unknown'],
+        ['--condition', 'unknown'],
+      ])('rejects unsupported %s without a request', async (option, value) => {
         const result = await runProdCli(
           'ucp',
           'catalog',
           'search',
           '--query',
           'sneakers',
-          '--sku',
-          'sku_1',
+          option,
+          value,
           '--json',
         );
 
@@ -5176,13 +6229,31 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         expect(output.code).toBe('VALIDATION_ERROR');
       });
 
-      it('errors when no query is provided', async () => {
-        const result = await runProdCli('ucp', 'catalog', 'search', '--json');
+      it('rejects missing queries and prices without currency', async () => {
+        const missing = await runProdCli('ucp', 'catalog', 'search', '--json');
+        expect(missing.exitCode).toBe(1);
+        expect(parseJson(missing.stdout)).toMatchObject({
+          code: 'VALIDATION_ERROR',
+        });
 
-        expect(result.exitCode).toBe(1);
+        for (const option of ['--price-min', '--price-max']) {
+          const result = await runProdCli(
+            'ucp',
+            'catalog',
+            'search',
+            '--query',
+            'shoes',
+            option,
+            '0',
+            '--json',
+          );
+          expect(result.exitCode).toBe(1);
+          expect(parseJson(result.stdout)).toMatchObject({
+            code: 'INVALID_INPUT',
+            message: '--currency is required with --price-min or --price-max',
+          });
+        }
         expect(requests).toHaveLength(0);
-        const output = parseJson(result.stdout) as Record<string, unknown>;
-        expect(output.code).toBe('VALIDATION_ERROR');
       });
     });
 

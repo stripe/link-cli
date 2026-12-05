@@ -4,6 +4,7 @@ import type {
   AvailableInsightTypesPage,
   BalancesPage,
   CredentialType,
+  HoldingsPage,
   InsightsPage,
   LineItem,
   PaymentMethod,
@@ -12,6 +13,7 @@ import type {
   ShippingAddressRecord,
   SourcesPage,
   SpendRequest,
+  TaxLotsPage,
   Total,
   TransactionOrigin,
   TransactionsPage,
@@ -140,6 +142,55 @@ export interface ISpendRequestResource {
   ): Promise<SpendRequest | null>;
 }
 
+export interface MppRequest {
+  url: string;
+  method?: string;
+  body?: string;
+  headers?: HeadersInit;
+}
+
+export interface MppPayOptions {
+  spendRequestId: string;
+  /** `www_authenticate` from `decode`. `pay` refuses a re-fetched challenge whose terms differ. */
+  approvedChallenge?: string;
+}
+
+export interface MppPaymentResult {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}
+
+export interface DecodedStripeChallenge {
+  id: string;
+  realm: string;
+  method: 'stripe';
+  intent: 'charge' | 'session';
+  description?: string;
+  digest?: string;
+  expires?: string;
+  network_id: string;
+  request_json: { amount: string; currency: string; [key: string]: unknown };
+}
+
+export type MppDecodeResult =
+  | {
+      payment_required: true;
+      challenges: DecodedStripeChallenge[];
+      /** The challenge header. Pass this to `pay` as `approvedChallenge`. */
+      www_authenticate: string;
+      /** The request after redirects. Pass this to `pay`. */
+      request: MppRequest;
+    }
+  | { payment_required: false; response: MppPaymentResult };
+
+export interface IMppResource {
+  /** Probes a URL for an MPP challenge without sending a payment credential. */
+  decode(request: MppRequest): Promise<MppDecodeResult>;
+  /** Re-fetches the challenge, checks it against the approved spend request's terms and any `approvedChallenge`, and pays with its shared payment token. */
+  pay(request: MppRequest, options: MppPayOptions): Promise<MppPaymentResult>;
+}
+
 export interface IPaymentMethodsResource {
   list(): Promise<PaymentMethod[]>;
   retrieve(id: string): Promise<PaymentMethod | null>;
@@ -199,6 +250,7 @@ export interface IInsightsResource {
 }
 
 export interface ListSourcesParams {
+  category?: string;
   limit?: number;
   starting_after?: string;
   ending_before?: string;
@@ -217,6 +269,31 @@ export interface ListBalancesParams {
 
 export interface IBalancesResource {
   list(params?: ListBalancesParams): Promise<BalancesPage>;
+}
+
+export interface ListHoldingsParams {
+  source: string;
+  limit?: number;
+  starting_after?: string;
+  ending_before?: string;
+}
+
+export interface IHoldingsResource {
+  list(params: ListHoldingsParams): Promise<HoldingsPage>;
+}
+
+export interface ListTaxLotsParams {
+  holding: string;
+  limit?: number;
+  starting_after?: string;
+  ending_before?: string;
+  /** Inclusive purchase-date filters, applied by the API before pagination. */
+  start_date?: string;
+  end_date?: string;
+}
+
+export interface ITaxLotsResource {
+  list(params: ListTaxLotsParams): Promise<TaxLotsPage>;
 }
 
 export const REPORT_OUTCOMES = ['success', 'blocked', 'abandoned'] as const;
@@ -277,15 +354,14 @@ export interface SearchUcpCatalogParams {
   category?: string[];
   color?: string[];
   size?: string[];
-  material?: string[];
-  gender?: string[];
-  condition?: string[];
+  condition?: Array<'new' | 'used' | 'refurbished'>;
+  /** Minimum price in currency-specific minor units; requires currency. */
   price_min?: number;
+  /** Maximum price in currency-specific minor units; requires currency. */
   price_max?: number;
+  /** Supported lowercase three-letter currency code, e.g. usd. */
   currency?: string;
-  availability?: string;
-  sort?: string;
-  group_by?: string;
+  sort?: 'relevance' | 'price_asc' | 'price_desc';
   limit?: number;
   offset?: number;
   include_facets?: boolean;

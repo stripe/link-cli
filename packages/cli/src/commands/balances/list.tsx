@@ -9,7 +9,7 @@ import Spinner from 'ink-spinner';
 import type React from 'react';
 import { useCallback } from 'react';
 import { useAsyncAction } from '../../hooks/use-async-action';
-import { formatLinkAmount } from '../../utils/format-amount';
+import { formatAmount, formatLinkAmount } from '../../utils/format-amount';
 
 interface BalancesListProps {
   resource: IBalancesResource;
@@ -59,6 +59,30 @@ function nameWidth(balances: Balance[]): number {
   return Math.min(NAME_MAX, Math.max(NAME_MIN, maxLen));
 }
 
+function investmentLines(balance: Balance): string[] {
+  if (balance.type !== 'investment') return [];
+  const lines = [
+    `Portfolio value: ${formatAmount(balance.current, balance.currency)}`,
+  ];
+  for (const [label, amounts] of [
+    [
+      'Cash',
+      balance.investment === null ? null : balance.investment?.available_cash,
+    ],
+    ['Margin', balance.investment === null ? null : balance.investment?.margin],
+  ] as const) {
+    if (amounts === undefined) continue;
+    const value =
+      amounts === null
+        ? 'unknown'
+        : Object.entries(amounts)
+            .map(([currency, amount]) => formatAmount(amount, currency))
+            .join(', ');
+    lines.push(`${label}: ${value || 'unknown'}`);
+  }
+  return lines;
+}
+
 export const BalancesList: React.FC<BalancesListProps> = ({
   resource,
   params,
@@ -74,28 +98,64 @@ export const BalancesList: React.FC<BalancesListProps> = ({
 
   const idWidth = sourceIdWidth(balances);
   const accountNameWidth = nameWidth(balances);
-  const headerRow = [
-    formatCell('Source name', accountNameWidth),
-    formatCell('Source ID', idWidth),
-    formatCell('Balance type', TYPE_WIDTH),
-    formatCell('Current balance', CURRENT_WIDTH),
-    formatCell('Currency', CURRENCY_WIDTH),
-  ].join(COLUMN_GAP);
-  const separatorRow = '-'.repeat(headerRow.length);
-  const rows = balances.map((balance) =>
-    [
-      formatCell(accountName(balance), accountNameWidth),
-      formatCell(balance.source_id ?? '-', idWidth),
-      formatCell(balance.type ?? '-', TYPE_WIDTH),
-      formatCell(
-        balance.current != null
-          ? formatLinkAmount(balance.current, balance.currency)
-          : '-',
-        CURRENT_WIDTH,
-      ),
-      formatCell(balance.currency ?? '-', CURRENCY_WIDTH),
-    ].join(COLUMN_GAP),
+  const details = balances.map((balance) =>
+    investmentLines(balance).join(' · '),
   );
+  const showDetails = details.some((value) => value.length > 0);
+  const headers = [
+    'Source name',
+    'Source ID',
+    'Balance type',
+    'Current balance',
+    'Currency',
+  ];
+  const widths = [
+    accountNameWidth,
+    idWidth,
+    TYPE_WIDTH,
+    CURRENT_WIDTH,
+    CURRENCY_WIDTH,
+  ];
+  if (showDetails) {
+    headers.push('Details');
+    const budget =
+      (process.stdout.columns ?? 140) -
+      4 -
+      COLUMN_GAP.length * (headers.length - 1);
+    widths.push(
+      Math.max(28, budget - widths.reduce((sum, width) => sum + width, 0)),
+    );
+    // Share limited space between names, IDs, and descriptive metadata.
+    while (widths.reduce((sum, width) => sum + width, 0) > budget) {
+      const candidates = [0, 1, 5].filter(
+        (index) => widths[index] > headers[index].length,
+      );
+      if (candidates.length === 0) break;
+      const widest = candidates.reduce((previous, index) =>
+        widths[index] > widths[previous] ? index : previous,
+      );
+      widths[widest] -= 1;
+    }
+  }
+  const formatRow = (cells: string[]) =>
+    cells
+      .map((cell, index) => formatCell(cell, widths[index]))
+      .join(COLUMN_GAP);
+  const headerRow = formatRow(headers);
+  const separatorRow = '-'.repeat(headerRow.length);
+  const rows = balances.map((balance, index) => {
+    const cells = [
+      accountName(balance),
+      balance.source_id ?? '-',
+      balance.type ?? '-',
+      balance.current != null
+        ? formatLinkAmount(balance.current, balance.currency)
+        : '-',
+      balance.currency ?? '-',
+    ];
+    if (showDetails) cells.push(details[index]);
+    return formatRow(cells);
+  });
 
   if (status === 'loading') {
     return (

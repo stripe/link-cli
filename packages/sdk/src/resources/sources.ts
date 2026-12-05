@@ -5,13 +5,23 @@ import type {
   ISourcesResource,
   ListSourcesParams,
 } from '@/resources/interfaces';
-import type { SourcesPage } from '@/types/index';
+import {
+  SOURCE_CATEGORIES,
+  SOURCE_SUBCATEGORIES,
+  type SourcesPage,
+} from '@/types/index';
 
 const nullableRecordSchema = z
   .record(z.string(), z.unknown())
   .nullable()
   .optional();
 const sourceSchema = z.looseObject({
+  category: z.enum(SOURCE_CATEGORIES).or(z.string()).nullable().optional(),
+  subcategory: z
+    .enum(SOURCE_SUBCATEGORIES)
+    .or(z.string())
+    .nullable()
+    .optional(),
   id: z.string().nullable().optional(),
   name: z.string().nullable().optional(),
   type: z.string().nullable().optional(),
@@ -34,6 +44,9 @@ export class SourcesResource extends BaseResource implements ISourcesResource {
   private buildUrl(params: ListSourcesParams): string {
     const url = new URL(this.endpoint);
 
+    if (params.category !== undefined) {
+      url.searchParams.set('category', params.category);
+    }
     if (params.limit !== undefined) {
       url.searchParams.set('limit', String(params.limit));
     }

@@ -4,12 +4,13 @@ import type { CliAuthStorage } from '../../auth/storage';
 import { renderInteractive } from '../../utils/render-interactive';
 import { requireAuth } from '../../utils/require-auth';
 import { SourcesList } from './list';
-import { listOptions } from './schema';
+import { createListOptions } from './schema';
 
 export function createSourcesCli(
   createResource: () => ISourcesResource,
   authStorage?: CliAuthStorage,
   envAccessToken?: string,
+  experimentalInvestments = false,
 ) {
   const cli = Cli.create('sources', {
     description: '[beta] List sources from your Link wallet',
@@ -17,7 +18,7 @@ export function createSourcesCli(
 
   cli.command('list', {
     description: 'List sources from your Link wallet',
-    options: listOptions,
+    options: createListOptions(experimentalInvestments),
     outputPolicy: 'agent-only' as const,
     middleware: [requireAuth(authStorage, envAccessToken)],
     async run(c) {
@@ -25,6 +26,8 @@ export function createSourcesCli(
       const resource = createResource();
 
       const params: ListSourcesParams = {};
+      if (experimentalInvestments && typeof opts.category === 'string')
+        params.category = opts.category;
       if (opts.limit !== undefined) params.limit = opts.limit;
       if (opts.startingAfter !== undefined)
         params.starting_after = opts.startingAfter;

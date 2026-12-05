@@ -1,42 +1,45 @@
 # Link CLI
 
-Link CLI lets agents get secure payment credentials from a Link wallet for one-time purchases and recurring payments — without storing your real card details.
+[Link](https://link.com), known as Onelink in the UK, is a digital wallet built by Stripe. Link CLI can be used for a few purposes:
 
-The CLI can produce one of three credential types:
+- **Agent payments**: Get secure payment credentials from a Link wallet for one-time purchases and recurring payments, without giving your real card details to an agent.
+- **Financial insights**: Grant agents access to bank and card data history to get recommendations for shopping or get insights on spend.
 
-- A virtual card (PAN) for use with a standard web checkout form. The issued card works anywhere, and is not restricted to Link-enabled sellers or sellers that use Stripe.
+Link CLI provides ready-made command and agent workflows, while the TypeScript, Go, and Python SDKs let developers build custom integrations. For additional details on how developers can integrate Link for agents in their product, visit [docs.link.com](docs.link.com).
+
+### Agent Payments
+Link CLI supports making agentic purchases online by producing one of three credential types:
+
+- A card (PAN) for use with a standard web checkout form. Link can return either an agentic token (Visa Intelligent Commerce, Mastercard Agent Pay, American Express ACE) or a single-use virtual card. The returned PAN can be used for all checkouts, including merchants that do not use Link or Stripe.
 - A Link Pay Token (LPT) for use on supported Stripe payment surfaces. Stripe checkout pages use WebMCP to allow agents to complete the checkout.
-- A [Shared Payment Token](https://docs.stripe.com/agentic-commerce/concepts/shared-payment-tokens) (SPT) for use when the seller accepts programmatic payments through [Machine Payment Protocols](https://mpp.dev) (MPP)
+- A [Shared Payment Token](https://docs.stripe.com/agentic-commerce/concepts/shared-payment-tokens) (SPT) for use when the seller accepts programmatic payments, either via accepting SPTs in their API or through [Machine Payment Protocols](https://mpp.dev) (MPP).
 
-For now, this is only available to US and Canadian Link accounts.
+Geographic availability and payment restrictions apply. See [Restrictions](#agentic-payment-restrictions).
 
-Documentation:
+### Financial Insights
+Link CLI can read a consumer's financial data -- transactions, balances, and connected account details. Agents can use these features to answer personal finance questions and track trends. Financial Insights are powered by [Financial Connections](https://stripe.com/financial-connections), covering 12,000+ US financial institutions.
 
+Financial insights is only available to Link users in the US at this time.
+
+## Table of Contents
 - [Installation](#installation)
-- [Quickstart](#quickstart)
-- [Where to use Link Agent Wallet](#where-to-use-link-agent-wallet)
+- [Quickstart for Payments](#quickstart-for-payments)
+- [Quickstart for Financial Insights](#quickstart-for-insights)
 - [Advanced usage](#advanced)
   - [Authentication](#authentication)
+  - [Restrictions](#agentic-payment-restrictions)
   - [The spend request lifecycle](#spend-request-lifecycle)
-  - [Recurring payments](#recurring-payments)
   - [Credential type: Shared Payment Token](#shared-payment-token)
   - [Credential type: Link Pay Token](#link-pay-token)
-  - [Limits](#limits)
-  - [Reporting issues](#report-outcomes)
-  - [Handling step ups](#handle-step-ups)
-  - [Adding line items and totals](#line-items-and-totals)
   - [Metadata](#metadata)
   - [Environment variables](#environment-variables)
-- [Integrating into your agent](#integrating-into-agents)
-- [SDKs](#sdks)
 - [Onboarding and Demos](#onboarding-and-demos)
 - [Development](#development)
 - [Releasing](#releasing)
 
-> [!TIP]
-> If you're looking to integrate the Link CLI into your product or agent for consumers to pay with, be sure to look at [Integrating into your agent](#integrating-into-agents).
 
 ## Installation
+Install the CLI: 
 
 ```bash
 npm i -g @stripe/link-cli
@@ -66,7 +69,7 @@ Get a command's full schema with `--schema`. Example:
 link-cli spend-request create --schema
 ```
 
-#### MCP Server
+### MCP Server
 
 Link CLI can run as a local MCP server. Add the following to your MCP client config (`.mcp.json`, etc.)
 
@@ -94,13 +97,14 @@ The server handles `POST /mcp` and `GET` skill discovery at `/.well-known/skills
 
 A browser attaches an `Origin` header; MCP clients and `curl` do not. Because any JavaScript on any `http://localhost:*` page the user visits would satisfy a bare "loopback origin" check without being the authenticated CLI owner, `serve` **rejects every browser `Origin` by default** (`403`, no CORS header) and validates the `Host` header against loopback to block DNS rebinding. Requests without an `Origin` (ordinary MCP clients) are unaffected. To integrate a browser app you control, allow its exact origin with `--allow-origin` (repeatable); only that origin is reflected in `Access-Control-Allow-Origin`.
 
-## Quickstart
-
+### Guided Onboarding
 Run a guided onboarding and demo flow:
 
 ```bash
 link-cli onboard
 ```
+
+## Quickstart for Payments
 
 ### Login
 
@@ -110,12 +114,12 @@ The `link-cli` requires a Link account. You can log in to your existing one or [
 link-cli auth login
 ```
 
-You receive a verification URL and a short phrase. Visit the URL, log in to your Link account, and enter the phrase to approve the connection.
+You receive a verification URL and a short phrase. Visit the URL, 
+log in to your Link account, and enter the phrase to approve the connection.
 
-By default, login requests the `userinfo:read` and `payment_methods.agentic`
-scopes plus the four financial-insights source actions. To leave out financial
-data access, use `--no-financial-insights`; to leave out payment access, use
-`--no-agentic-payments`.
+By default, login requests the `userinfo:read` and `payment_methods.agentic` 
+scopes plus the four financial-insights source actions. To leave out financial data access, 
+use `--no-financial-insights`; to leave out payment access, use `--no-agentic-payments`.
 
 ### Retrieve user info
 
@@ -123,8 +127,9 @@ data access, use `--no-financial-insights`; to leave out payment access, use
 link-cli user-info retrieve --format json
 ```
 
-In addition to identity fields, the response can include the user's address,
-balance eligibility, spend limits, and verification requirements:
+Link CLI allows you to access a Link's user's email, name, address, etc fields required for
+completing checkout. User info will also return key details such as product eligibility for 
+agentic spending, Link balance, spend limits, and verification requirements:
 
 ```json
 {
@@ -150,30 +155,6 @@ balance eligibility, spend limits, and verification requirements:
   }
 }
 ```
-
-The address and `eligible_for_balance` fields are omitted when their enrichment
-is unavailable. `address` is null when the user has no Person record.
-`eligible_for_balance` reports balance eligibility for the user and the current
-OAuth app; an absent field does not establish eligibility or ineligibility.
-Finite spend-limit values are cents because this response does not include a
-currency. A null limit or remaining amount means unlimited.
-`agent_wallet_verification_requirement.status` can be
-`not_required`, `ssn_verification`, `credit_file_match_ca`,
-`identity_verification`, `doc_upload_ca`, `pending`, `contact_support`, or
-`complete`. Its `action_url` is null when no user action is available.
-
-### Retrieve approval policy
-
-Retrieve the rules that grant the current app authority to create spend requests
-without manual approval:
-
-```bash
-link-cli approval-policy retrieve --format json
-```
-
-Each rule includes an action, a per-purchase limit, and optionally an ordered
-list of allowed payment method IDs. The API returns an error when no approval
-policy has been configured.
 
 ### List payment methods
 
@@ -214,26 +195,20 @@ link-cli payment-methods update <payment-method-id> --is-default true
 link-cli payment-methods update <payment-method-id> --is-default false
 ```
 
-You can pass `--nickname` and `--is-default` together. Supply at least one of
-them; omitted fields stay unchanged. Setting a new default replaces the previous
-wallet default. Link trims surrounding nickname whitespace and returns the
-updated, redacted payment method.
-
 ### List shipping addresses
 
 ```bash
 link-cli shipping-address list
 ```
 
-Returns the shipping addresses saved to your Link account. The response preserves nullable `nickname`, `address`, and address fields exactly as returned by the API.
+Returns the shipping addresses saved to your Link account. These can be used for prefilling a checkout form. 
 
 ### Create a spend request
 
-Create a spend request with merchant details, line items, and amounts. If `--payment-method-id` is omitted, your default payment method will be used, or the first eligible one if no default is set:
+Spend requests are how an agent gets back a payment credential to be used in checkout. Create a spend request with the required parameters based on the credential type you're fetching (card, SPT, etc). By default, creating a spend request will return a `card` type credential.
 
 ```bash
 link-cli spend-request create \
-  --payment-method-id csmrpd_xxx \
   --merchant-name "Stripe Press" \
   --merchant-url "https://press.stripe.com" \
   --context "Purchasing 'Working in Public' from press.stripe.com. The user initiated this purchase through the shopping assistant." \
@@ -245,18 +220,24 @@ link-cli spend-request create \
 
 The `--request-approval` flag triggers a push notification to the user for approval. Interactive mode polls until the request leaves the approval waiting states. Agent mode returns a `spend-request retrieve` command to wait for a status change, including a transition to `submitted`.
 
-Easily approve requests with the [Link app](https://link.com/download).
+Easily approve requests with the [Link mobile app](https://link.com/download).
 
-### Execute payment
+### Fetch credential
 
 The approved spend request includes a `card` object with `number`, `cvc`, `exp_month`, `exp_year`, `billing_address`, and `valid_until`. Enter these into the merchant's checkout form. 
 
 ```bash
 link-cli spend-request retrieve lsrq_001
 ```
-By default, retrieving a spend request doesn't include card details. Pass `--include card` to see unmasked card details.
+Before user approves the spend request, there will be no card details. After approval, poll for results by passing `--interval` and optionally `--max-attempts`:
 
-To avoid leaking card credentials into agent transcripts or logs, use `--output-file` to write the full card to a secure local file while stdout shows only redacted data (brand, last4, expiry):
+```bash
+link-cli spend-request retrieve lsrq_001 --interval 2 --max-attempts 300
+```
+
+By default, retrieving a spend request doesn't include card details. Use `--include card` or equivalent per credential type to see unmasked details.
+
+To avoid leaking payment credentials into agent transcripts or logs, use `--output-file` to write the full card to a secure local file while stdout shows only redacted data (brand, last4, expiry):
 
 ```bash
 link-cli spend-request retrieve lsrq_001 --include card --output-file /tmp/link-card.json --format json
@@ -264,48 +245,36 @@ link-cli spend-request retrieve lsrq_001 --include card --output-file /tmp/link-
 
 The file is created with `0600` permissions. If the file already exists, the command fails unless `--force` is passed. When `--output-file` is set, the JSON output replaces the `card` object with redacted fields and adds a `card_output_file` path.
 
+### Handle next actions
+Sometimes after creating and approving a spend request, additional action will be required by the user to continue. The response will be available in spend request retrieve as a `next_action` object. 
+
 To inspect only the existing user action in one snapshot:
 
 ```bash
 link-cli spend-request retrieve lsrq_001 --next-action --format json
 ```
 
-This returns one JSON result item, `[{"next_action": <server action or null>}]`, including actions on `requires_action` and `failed` requests. It does not poll or return credentials. `--include`, `--output-file`, `--force`, and nonzero `--interval`/`--max-attempts` are incompatible; `--timeout` is ignored. Human TTY invocations require an explicit format. Use ordinary retrieve to inspect status or poll.
+This returns one JSON result item, `[{"next_action": <server action or null>}]`, including actions on `requires_action` and `failed` requests. It does not poll or return credentials. `--include`, `--output-file`, `--force`, and nonzero `--interval`/`--max-attempts` are incompatible; `--timeout` is ignored. 
 
-For agent polling, pass `--interval` and optionally `--max-attempts`:
+### Payment Skill
+The create-payment-credential skill teaches agents which command to run for completing a payment, and helps the agent choose which type of credential to select. See skills/create-payment-credential/SKILL.md for the full agent guide.
 
-```bash
-link-cli spend-request retrieve lsrq_001 --interval 2 --max-attempts 300
-```
 
-## Where to use Link Agent Wallet
+## Quickstart for Insights
 
-Link is already integrated with the following agents:
+Financial Insights provides connections to bank accounts, and can also provide pre-computed and user-provided insights to power better shopping experiences through the `insights` commands.
 
-- [Muse by Meta](https://muse.ai)
-- [Grok Bot](https://x.ai/bot)
-- [Instinct](https://instinct.com)
-- [Browser Use](https://browser-use.com/)
+### Login
 
-## Financial Insights
-
-Link CLI can also read a consumer's financial data -- transactions, balances, and connected account details. Agents can use these features to answer personal finance questions and track trends. Financial Insights are powered by [Financial Connections](https://stripe.com/financial-connections), covering 12,000+ US financial institutions.
-
-Financial Insights also provides pre-computed and user-provided insights to power better shopping experiences through the `insights` commands.
-
-### Authentication
-
-`auth login` requests all four financial-insights source actions by default:
+To access financial insights, the agent must request four financial-insights source actions:
 `read_link_transactions`, `read_external_transactions`, `read_balances`, and
-`read_source_details`. The user decides whether to approve the connection;
-requesting access does not retrieve financial data.
+`read_source_details`. By default, Link CLI login will request these for you:
 
 ```bash
-link-cli auth login --client-name "My Agent"
+link-cli auth login
 ```
 
-Use `--no-financial-insights` for a payment-only login, or
-`--no-agentic-payments` for a login without the default payment scope. To
+Use `--no-agentic-payments` for a login without the agent payment scope. To
 request a narrower set of financial-data actions, pass the desired
 `--source-actions` flags or `--authorization-detail` entries; either replaces
 the four-action default. Don't combine either option with an explicit
@@ -314,9 +283,7 @@ replaces the default scopes. If already authenticated, use
 `auth upgrade --source-actions <action>` to add only the access needed without
 dropping existing access.
 
-Discovering available insight types only requires an authenticated session. Retrieving an insight can require additional source actions, which the discovery response identifies.
-
-#### Discover and list user-supplied and pre-aggregated insights
+### Discover and list user-supplied and pre-aggregated insights
 
 ```bash
 link-cli insights list-available-types --format json
@@ -325,7 +292,7 @@ link-cli insights list --insight <insight_id> --format json
 
 The first command lists available insight IDs, descriptions, and any access needed to retrieve them. The second returns the selected insight's status and data. Omit `--insight` to list all insights, or repeat it for several IDs to request only a few. Both commands support `--limit` and `--starting-after` to retrieve paginated results. If the provided access token is insufficient to view an insight, a `no_data` result will include `authorization_remediation` for missing permissions. A `pending` result means the insight is still being computed.
 
-#### List sources
+### List sources
 
 ```bash
 link-cli sources list
@@ -333,7 +300,7 @@ link-cli sources list
 
 Returns connected financial accounts (bank accounts, credit cards, etc.) with metadata, capabilities, and connection status. Use the `id` field as `--source` in other commands.
 
-#### List transactions
+### List transactions
 
 ```bash
 link-cli transactions list
@@ -359,12 +326,7 @@ link-cli transactions list --source <source_id>
 
 Amounts are integers in the currency's smallest unit. Negative = money leaving the account, positive = money entering. Transactions may be Link-native (processed directly through Link), or sourced through an external connection (e.g. imported from transactions that would appear on a bank statement).
 
-#### Agent integration
-
-The financial-insights skill teaches agents which command to run for each question type, how to handle pagination, interpret amounts, and summarize results. See skills/financial-insights/SKILL.md for the full agent guide.
-
-
-#### List balances
+### List balances
 
 ```bash
 link-cli balances list
@@ -373,59 +335,15 @@ link-cli balances list --source <source_id>
 
 Returns current balances for connected accounts, including `cash.available` (bank/savings) or `credit.used` (credit cards).
 
-## Advanced
+### Financial insights skill
+The financial-insights skill teaches agents which command to run for each question type, how to handle pagination, interpret amounts, and summarize results. See skills/financial-insights/SKILL.md for the full agent guide.
 
-### Authentication
 
-```bash
-link-cli auth login --client-name "Claude Code"   # identify the connecting agent
-link-cli auth login --client-name "Claude Code" --interval 5 --timeout 300  # login + poll in one call
-link-cli auth upgrade --scope "userinfo:read"        # widen access to a superset
-link-cli auth status                               # check auth status
-link-cli auth logout                               # disconnect
-```
+## Identity (beta)
 
-When you provide `--client-name`, the Link app displays it when you approve the connection — for example, `Claude Code on my-macbook` instead of `link-cli on my-macbook`.
+Link provides an "agentic identity" service. This feature is in beta; services can verify these credentials with [Agent Identity](packages/agent-identity/README.md), a separate SDK in this repository. The [event-registration example](packages/agent-identity/example/step-up/README.md) shows site access using an attestation and registration using a verified email.
 
-With `--interval`, the login command yields the verification code immediately and then polls inline until authenticated or time out — no separate `auth status` call needed. This is recommended for agents that cannot relay the code while a separate polling command blocks their I/O channel.
-
-`auth upgrade` accepts the same explicit access flags as `auth login`, but does
-not add the login-only financial-insights default. Use it to widen an existing
-session. `auth login` stops with an "already logged in" message when a valid
-session exists; `auth upgrade` merges the requested access with the current
-`scope` and `authorization_details` and starts approval for the superset.
-
-If there is no valid session, `auth upgrade` warns and continues with only the
-requested access. An existing session remains valid during approval and is
-replaced only after the new grant is approved, so abandoning the approval leaves
-the old session working.
-
-`auth status` reports the `scope` and `authorization_details` the current session was granted (echoed by the token endpoint at login/refresh and stored in the credential file), and includes an `update` field when a newer version is available:
-
-```json
-{
-  "authenticated": true,
-  "scope": "userinfo:read payment_methods.agentic",
-  "authorization_details": [{ "type": "source", "actions": ["read"] }],
-  "update": {
-    "current_version": "0.1.2",
-    "latest_version": "0.2.0",
-    "update_command": "npm install -g @stripe/link-cli"
-  }
-}
-```
-
-`scope` and `authorization_details` are only present when the token endpoint returned them.
-
-Set `NO_UPDATE_NOTIFIER=1` to suppress update checks (for example, in CI).
-
-All commands accept `--auth <path>` to store auth credentials in a specific file instead of the default location. `auth login` writes to this file; all other commands read from it. Useful for running multiple sessions with separate identities.
-
-### Identity (beta)
-
-Services can verify these credentials with [Agent Identity](packages/agent-identity/README.md), a separate SDK in this repository. The [event-registration example](packages/agent-identity/example/step-up/README.md) shows site access using an attestation and registration using a verified email.
-
-Identity commands require Link Agent Wallet v0.27.0 or later for the flow documented here. Check `link-cli --version`; install or update with `npm install -g @stripe/link-cli@latest`. They are available in `--help` and `--llms` without a preview flag, but remain excluded from MCP. See [wallet setup](https://link.com/agents#get-started-section) and the [identity skill](skills/use-link-identity/SKILL.md).
+Identity commands require Link Agent Wallet v0.27.0 or later. Check `link-cli --version`; install or update with `npm install -g @stripe/link-cli@latest`. They are available in `--help` and `--llms` without a preview flag, but remain excluded from MCP. See [wallet setup](https://link.com/agents#get-started-section) and the [identity skill](skills/use-link-identity/SKILL.md).
 
 Both identity `request` commands save their artifacts to disk and return only the file path and metadata. This applies to every output format, including JSON, piped output, and `--full-output`. Request output never includes credentials, tokens, or claim values.
 
@@ -492,29 +410,173 @@ These commands inspect local files without login or Link API calls and display m
 
 Attestation inspection reports paths, issuer/key identifiers, per-batch `stored_token_count`, aggregate `total_token_count`, and `storage` (`pool` or `export`) for JSON batches in `~/.link-cli/identity/attestations`. Counts describe stored tokens; external usage is untracked and AATs have no embedded expiry. Empty stores return empty lists. Lists include per-file `errors` alongside valid entries.
 
+
+## Advanced
+
+### Authentication
+
+```bash
+link-cli auth login --client-name "Claude Code"   # identify the connecting agent
+link-cli auth login --client-name "Claude Code" --interval 5 --timeout 300  # login + poll in one call
+link-cli auth upgrade --scope "userinfo:read"        # widen access to a superset
+link-cli auth status                               # check auth status
+link-cli auth logout                               # disconnect
+```
+
+When you provide `--client-name`, Link displays it when you approve the connection — for example, `Claude Code on my-macbook` instead of `link-cli on my-macbook`.
+
+With `--interval`, the login command yields the verification code immediately and then polls inline until authenticated or time out — no separate `auth status` call needed. This is recommended for agents that cannot relay the code while a separate polling command blocks their I/O channel.
+
+`auth upgrade` accepts the same explicit access flags as `auth login`, but does
+not add the login-only financial-insights default. Use it to widen an existing
+session. `auth login` stops with an "already logged in" message when a valid
+session exists; `auth upgrade` merges the requested access with the current
+`scope` and `authorization_details` and starts approval for the superset.
+
+If there is no valid session, `auth upgrade` warns and continues with only the
+requested access. An existing session remains valid during approval and is
+replaced only after the new grant is approved, so abandoning the approval leaves
+the old session working.
+
+`auth status` reports the `scope` and `authorization_details` the current session
+was granted (echoed by the token endpoint at login/refresh and stored in the 
+credential file), and includes an `update` field when a newer version is available:
+
+```json
+{
+  "authenticated": true,
+  "scope": "userinfo:read payment_methods.agentic",
+  "authorization_details": [{ "type": "source", "actions": ["read"] }],
+  "update": {
+    "current_version": "0.1.2",
+    "latest_version": "0.2.0",
+    "update_command": "npm install -g @stripe/link-cli"
+  }
+}
+```
+
+`scope` and `authorization_details` are only present when the token endpoint returned them.
+
+Set `NO_UPDATE_NOTIFIER=1` to suppress update checks (for example, in CI).
+
+All commands accept `--auth <path>` to store auth credentials in a specific file instead of the default location. `auth login` writes to this file; all other commands read from it. Useful for running multiple sessions with separate identities.
+
+
+
+### Agentic Payment Restrictions
+
+Link Agent Wallet is subject to geographic availability constraints. See [docs.link.com](https://docs.link.com) for the current list of supported countries and regions.
+
+For payments, Link restricts buying from certain categories, including regulated products (e.g., prescription drugs, tobacco, weapons, and cryptocurrency). The following merchant category codes (MCCs) are also restricted:
+
+- **5967 — Direct Marketing / Inbound Teleservices:** adult content and services, such as adult website subscriptions and video streaming.
+- **7273 — Dating & Escort Services:** dating and escort-related services, such as online classified ads offering escort services or monthly dating website subscriptions.
+- **7995 — Betting, Including Lottery Tickets, Casino Gaming, Racetracks:** funding games of chance, such as placing wagers or purchasing chips at a gambling establishment.
+- **5993 — Tobacco Stores and Stands:** non-face-to-face tobacco transactions when the merchant is enrolled for e-commerce tobacco sales.
+
 ### Spend request lifecycle
 
 A spend request moves through: **create** → **request approval** → **approved** (with credentials).
 
-**Required fields for a regular card create:** `merchant_name`, `merchant_url`,
-`context`, and `amount`. `payment_method_id` is optional — if omitted,
-your default payment method will be used, or the first eligible one if no
-default is set. Shared Payment Token requests instead require `network_id`;
-Link Pay Token requests require `credential_type=link_pay_token` and the
-DOM-derived `merchant_account_id`, and Link supplies their canonical merchant
-identity. Card requests may also include `--network-id` to identify the merchant's
-network profile.
+```bash
+# Update before approval
+link-cli spend-request update lsrq_001 \
+  --merchant-url https://press.stripe.com/working-in-public
 
-**Constraints:** `context` must be at least 100 characters; `amount` is an integer in the currency's smallest unit (e.g. cents) and must not exceed 50000 USD cents equivalent; `currency` can be any supported 3-letter ISO code. The user has 30 minutes from when approval is requested to approve.
+# Request approval separately (alternative to create --request-approval)
+link-cli spend-request request-approval lsrq_001
 
-Omitting currency uses the consumer's default spend-request currency, reported by
-`userinfo.default_spend_request_currency` (`user-info retrieve` in the CLI).
-Specify currency explicitly when using an amount from a checkout with a known
-currency. Amounts, line-item `unit_amount` values, and total `amount` values use
-the selected currency's minor units: `100` means ¥100 in JPY or $1 in USD.
-The client passes amounts through unchanged and performs no FX conversion.
-This default applies to newly created requests; existing requests retain their
-stored currency.
+# Retrieve a request; request a credential only when needed
+link-cli spend-request retrieve lsrq_001
+
+# Cancel a spend request (from created, pending_approval, or approved state)
+link-cli spend-request cancel lsrq_001
+```
+
+Use `spend-request retrieve <id> --interval 2` to wait for the initial status
+to change. Polling starts only for `created`, `pending_approval`, or
+`requires_action` with an `auto_resume` resolution. Other statuses, including
+`submitted` and unfamiliar API values, return immediately. A change to another
+waiting status also returns; inspect the result and retrieve again as needed.
+If `--timeout` or `--max-attempts` is reached without a change, the command exits
+non-zero with `POLLING_TIMEOUT`.
+handling with sample spend-request responses
+
+#### Handle step-ups 
+
+Actions can appear at creation or on later retrieves, under `status_details.requires_action.next_action` or `status_details.failed.next_action`. Inspect the current action with:
+
+```bash
+link-cli spend-request retrieve lsrq_001 --next-action --format json
+```
+
+The JSON output is an array containing one projected result, for example:
+
+```json
+[
+  {
+    "next_action": {
+      "type": "ssn_verification",
+      "resolution": "create_new_spend_request_after_completion",
+      "display_message": "Additional identity verification is required.",
+      "action_url": "https://example.com/verify?step=ssn",
+      "expires_at": null
+    }
+  }
+]
+```
+
+Values come from the server; the example URL is synthetic. The action's expiry is a string or null, and older responses may omit it. `[{"next_action": null}]` means no action is exposed in this snapshot; it does not establish approval or rule out later verification. A missing/inaccessible request still returns an error. Snapshot mode neither forces verification nor completes or approves a request, and adds no continuation instructions.
+
+Show the server's message and exact non-null URL to the user, who completes verification themselves. Follow `resolution`: for `auto_resume`, keep the same request and inspect it after each user completion. A Visa OTP action can become `partner_create_card_enrollment` without changing status or URL. Use another snapshot or ordinary retrieve without polling to inspect the latest action; ordinary retrieve with `--interval` waits for status changes. For `create_new_spend_request` or `create_new_spend_request_after_completion`, follow the indicated action and user-completion requirements, then create a new request. Never attempt to resume a terminal failed request.
+
+#### Completion callbacks
+
+For an application-owned return destination, supply `--completion-callback-url`
+and `--nonce` together when creating a request. The callback must be a valid URL of at most 2,048
+characters. The nonce must be nonblank and at most 512 JavaScript/UTF-16 code
+units. The API enforces live-mode HTTPS and URL security rules.
+
+Generate an opaque, unpredictable nonce, save it unchanged, and verify an exact
+match when your application receives the callback:
+
+```bash
+NONCE="$(openssl rand -hex 32)"
+link-cli spend-request create \
+  --amount 5000 \
+  --currency usd \
+  --context "The user asked to purchase the selected item from Example Store for $50, including all shipping costs and taxes." \
+  --merchant-name "Example Store" \
+  --merchant-url "https://example.com" \
+  --completion-callback-url "https://agent.example.com/link/callback" \
+  --nonce "$NONCE"
+```
+
+Use the returned `approval_url` and `status_details.requires_action.next_action.action_url`
+as-is. When creation-time callback context is supplied, do not manually append
+callback parameters. A callback does not establish approval; retrieve the spend
+request and check its status before continuing.
+
+### Advanced spend request configurations
+
+#### Line items and totals
+
+Optionally pass additional data on the specific items being purchased, and any tax, shipping or other amounts.
+
+`--line-item` and `--total` use repeatable `key:value` format.
+
+**`--line-item` keys:** `name` (required), `quantity`, `unit_amount`, `description`, `sku`, `url`, `image_url`, `product_url`
+
+```bash
+--line-item "name:Running Shoes,unit_amount:12000,quantity:1,description:Trail runners"
+```
+
+**`--total` keys:** `type` (required; one of: `subtotal`, `tax`, `total`, `items_base_amount`, `items_discount`, `discount`, `fulfillment`, `shipping`, `fee`, `gift_wrap`, `tip`, `store_credit`), `display_text` (required), `amount` (required)
+
+```bash
+--total "type:subtotal,display_text:Subtotal,amount:12000" \
+--total "type:total,display_text:Total,amount:12000"
+```
 
 #### Expiration and delayed merchant charges
 
@@ -564,60 +626,7 @@ returned credential `valid_until` before use. A later request expiry does not
 guarantee payment: funds and payment-method checks can still fail when the
 merchant charges. It also does not make a one-time SPT reusable.
 
-#### Completion callbacks
-
-For an application-owned return destination, supply `--completion-callback-url`
-and `--nonce` together when creating a request. Both are optional; supplying only
-one is rejected locally. The callback must be a valid URL of at most 2,048
-characters. The nonce must be nonblank and at most 512 JavaScript/UTF-16 code
-units. The API enforces live-mode HTTPS and URL security rules.
-
-Generate an opaque, unpredictable nonce, save it unchanged, and verify an exact
-match when your application receives the callback:
-
-```bash
-NONCE="$(openssl rand -hex 32)"
-link-cli spend-request create \
-  --amount 5000 \
-  --currency usd \
-  --context "The user asked to purchase the selected item from Example Store for $50, including all shipping costs and taxes." \
-  --merchant-name "Example Store" \
-  --merchant-url "https://example.com" \
-  --completion-callback-url "https://agent.example.com/link/callback" \
-  --nonce "$NONCE"
-```
-
-Use the returned `approval_url` and `status_details.requires_action.next_action.action_url`
-as-is. When creation-time callback context is supplied, do not manually append
-callback parameters. A callback does not establish approval; retrieve the spend
-request and check its status before continuing.
-
-**Test mode:** Pass `--test` to create a testmode SpendRequest. A testmode SpendRequest will return test payment credentials (e.g test card `4000009990001984`) rather than a real payment credential. Testmode SpendRequests will not charge the underlying payment method of the SpendRequest. This is useful for development and integration testing without real payment methods.
-
-```bash
-# Update before approval
-link-cli spend-request update lsrq_001 \
-  --merchant-url https://press.stripe.com/working-in-public
-
-# Request approval separately (alternative to create --request-approval)
-link-cli spend-request request-approval lsrq_001
-
-# Retrieve a request; request a credential only when needed
-link-cli spend-request retrieve lsrq_001
-
-# Cancel a spend request (from created, pending_approval, or approved state)
-link-cli spend-request cancel lsrq_001
-```
-
-Use `spend-request retrieve <id> --interval 2` to wait for the initial status
-to change. Polling starts only for `created`, `pending_approval`, or
-`requires_action` with an `auto_resume` resolution. Other statuses, including
-`submitted` and unfamiliar API values, return immediately. A change to another
-waiting status also returns; inspect the result and retrieve again as needed.
-If `--timeout` or `--max-attempts` is reached without a change, the command exits
-non-zero with `POLLING_TIMEOUT`.
-
-### Recurring payments
+#### Recurring payments
 
 For a subscription or other recurring purchase, confirm the spending limit and
 cadence with the user, then add `--recurring-interval` when creating the request:
@@ -660,11 +669,20 @@ To stop future use of the payment credential, run
 credential; it does not cancel the subscription with the merchant. Complete
 the merchant's cancellation flow when the user asks to cancel the subscription.
 
-### Credential types
+### Additional Credential types
 
-By default, a spend request provisions a virtual card. Link can also provide a shared payment token (SPT) for use with the Machine Payment Protocol (MPP) or a Link Pay Token (LPT) for supported Stripe payment surfaces. LPT is a distinct credential type.
+By default, a spend request returns a card PAN (either network agentic tokens or a Link virtual card). Link can also provide a shared payment token (SPT) for use with sellers supporting SPTs via API or the Machine Payment Protocol (MPP); Link can also provide a Link Pay Token (LPT) for supported Stripe payment surfaces. 
 
-### Shared Payment Token
+For card spend requests, `merchant_name`, `merchant_url`,
+`context`, and `amount` is required. `payment_method_id`, `currency` is optional — if omitted,
+your defaults will be used. Shared Payment Token requests instead require `network_id`;
+Link Pay Token requests require `credential_type=link_pay_token` and the
+DOM-derived `merchant_account_id`, and Link supplies their canonical merchant
+identity. Card requests may also include `--network-id` to identify the merchant's
+network profile.
+
+
+#### Shared Payment Token
 
 For merchants that support the [Machine Payments Protocol](https://mpp.dev) (HTTP 402) and the Stripe payment method, instead pass `--credential-type "shared_payment_token"` when creating the spend request. SPTs for one-time requests are single use; a consumed token requires a new spend request.
 
@@ -689,7 +707,7 @@ link-cli mpp pay https://climate.stripe.dev/api/contribute \
   --header "X-Custom: value"
 ```
 
-### Link Pay Token
+#### Link Pay Token
 
 Some Stripe payment surfaces expose an AI-agent steering block that supports a
 Link Pay Token (LPT). Inspect the checkout in a browser before creating the
@@ -770,7 +788,9 @@ link-cli mpp decode \
   --challenge 'Payment id="ch_001", realm="merchant.example", method="stripe", intent="charge", request="..."'
 ```
 
-### UCP checkout
+### UCP checkout (beta)
+
+UCP checkout provides programmatic access to select sellers that have integrated with Stripe's agentic commerce stack. UCP checkout is in beta and requires Stripe to grant access to the application to integrate. 
 
 All UCP commands show an interactive summary when run in a terminal without a format flag. Add `--format json` to any catalog or checkout command to return the full JSON response, including messages, fulfillment choices, capability metadata, and other returned fields. Use this flag for scripts and agents. Other explicit formats remain supported; piped output and MCP use structured output.
 
@@ -786,6 +806,8 @@ link-cli ucp checkout create --business <business> \
   --fulfillment '{"methods":[{"type":"shipping","destinations":[{"street_address":"123 Main St","address_locality":"Springfield","address_region":"IL","postal_code":"62701","address_country":"US"}]}]}' \
   --format json
 ```
+
+Catalog search requires a free-text query. Use `--id` for an exact SKU filter alongside the required query. Supported filters are `--business`, `--id`, `--brand`, `--category`, `--color`, `--size`, and `--condition` (`new`, `used`, or `refurbished`). Sort accepts `relevance`, `price_asc`, or `price_desc`. Price bounds (`--price-min` and `--price-max`, including zero) require `--currency`, a supported lowercase code such as `usd`; amounts use the currency's minor units (cents for USD, yen for JPY).
 
 `--line-item` is repeatable; `quantity` defaults to 1. All buyer fields are optional (`first_name`, `last_name`, `email`, `phone_number`). `--fulfillment` accepts the entire UCP JSON object; `--fullfilment` is an alternate spelling. Omit buyer to use saved Link buyer details during creation. Omitted fulfillment uses a complete saved default shipping address when available; a saved address that is not marked as default is not selected automatically. The seller determines the checkout currency.
 
@@ -841,54 +863,6 @@ Outcomes: `success`, `blocked`, `abandoned`. Tags: `stripe_checkout`, `captcha`,
 `--step` records where the agent was when the outcome occurred. `--attempt-trace` is the whole path: one numbered line per step, each giving the URL path, the label acted on, the action, and the observed result, so another agent can follow it. Send it on failures too — the dead ends are the useful part. Omit the buyer's personal data and write `[email]`, `[address]` in its place. Over 8000 characters is truncated by the server rather than rejected, so send the full narrative instead of skipping the report.
 
 
-
-### Handle step-ups 
-
-Actions can appear at creation or on later retrieves, under `status_details.requires_action.next_action` or `status_details.failed.next_action`. Inspect the current action with:
-
-```bash
-link-cli spend-request retrieve lsrq_001 --next-action --format json
-```
-
-The JSON output is an array containing one projected result, for example:
-
-```json
-[
-  {
-    "next_action": {
-      "type": "ssn_verification",
-      "resolution": "create_new_spend_request_after_completion",
-      "display_message": "Additional identity verification is required.",
-      "action_url": "https://example.com/verify?step=ssn",
-      "expires_at": null
-    }
-  }
-]
-```
-
-Values come from the server; the example URL is synthetic. The action's expiry is a string or null, and older responses may omit it. `[{"next_action": null}]` means no action is exposed in this snapshot; it does not establish approval or rule out later verification. A missing/inaccessible request still returns an error. Snapshot mode neither forces verification nor completes or approves a request, and adds no continuation instructions.
-
-Show the server's message and exact non-null URL to the user, who completes verification themselves. Follow `resolution`: for `auto_resume`, keep the same request and inspect it after each user completion. A Visa OTP action can become `partner_create_card_enrollment` without changing status or URL. Use another snapshot or ordinary retrieve without polling to inspect the latest action; ordinary retrieve with `--interval` waits for status changes. For `create_new_spend_request` or `create_new_spend_request_after_completion`, follow the indicated action and user-completion requirements, then create a new request. Never attempt to resume a terminal failed request.
-
-### Line items and totals
-
-Optionally pass additional data on the specific items being purchased, and any tax, shipping or other amounts.
-
-`--line-item` and `--total` use repeatable `key:value` format.
-
-**`--line-item` keys:** `name` (required), `quantity`, `unit_amount`, `description`, `sku`, `url`, `image_url`, `product_url`
-
-```bash
---line-item "name:Running Shoes,unit_amount:12000,quantity:1,description:Trail runners"
-```
-
-**`--total` keys:** `type` (required; one of: `subtotal`, `tax`, `total`, `items_base_amount`, `items_discount`, `discount`, `fulfillment`, `shipping`, `fee`, `gift_wrap`, `tip`, `store_credit`), `display_text` (required), `amount` (required)
-
-```bash
---total "type:subtotal,display_text:Subtotal,amount:12000" \
---total "type:total,display_text:Total,amount:12000"
-```
-
 ### Metadata
 
 Attach arbitrary string data to a spend request with the repeatable `--metadata` flag (`key:value` format). Max 50 keys, key ≤ 40 chars, value ≤ 500 chars.
@@ -913,8 +887,13 @@ In MCP/agent mode, pass `metadata` as a structured `{ key: value }` object.
 | `LINK_AUTH_BASE_URL` | Override the auth base URL |
 | `LINK_HTTP_PROXY` | Route all requests through an HTTP proxy (requires `undici`) |
 
-### Testing agent handling with sample spend-request responses
+### Testing agent integrations
 
+#### Test mode
+Pass `--test` to create a sample SpendRequest without moving real funds. A testmode SpendRequest will return test payment credentials (e.g test card `4000009990001984`) rather than a real payment credential. Testmode SpendRequests will not charge the underlying payment method of the SpendRequest. This is useful for development and integration testing without real payment methods.
+
+
+#### Spend request simulation
 `spend-request simulate` is opt-in engineering evaluation tooling. Log in with
 `link-cli auth login` or configure `LINK_ACCESS_TOKEN` first. It currently returns
 local fixtures; a backend provider will replace them after the endpoints land.
@@ -951,26 +930,6 @@ for the catalog and evaluation/transition checks.
 
 If you are building an agent and want to offer Link as a native experience to your consumers (as a connector, plugin, pre-installed capability etc.), 
 please look at our [documentation and steps for integrating](https://docs.link.com). We can support higher limits, more embedded approval flows, and additional capabilities.
-
-## SDKs
-
-For services accepting agents, [Agent Identity](packages/agent-identity/README.md) verifies Link attestations and identity presentations. The wallet API clients below obtain credentials and call Link APIs.
-
-Applications can use the credential-only Link client directly in
-[TypeScript](packages/sdk/README.md), [Go](packages/sdk-go/README.md), or
-[Python](packages/sdk-python/README.md). The Python SDK provides synchronous and
-asynchronous clients covering the Go SDK's API resources with Python conventions.
-Authentication flows and credential persistence remain the embedding
-application's responsibility.
-
-The TypeScript SDK also exports reusable [agent tools](packages/sdk/README.md#agent-tools).
-Use the [Eve extension](packages/integrations/eve/README.md) to mount them in an
-Eve agent with a static access token or an application-provided Eve auth provider,
-plus a wallet skill.
-
-Use the [Mastra integration](packages/integrations/mastra/README.md) for native
-wallet tools, per-call token resolution, and spend confirmation. The
-[Mastra Studio example](packages/integrations/mastra/example/README.md) runs locally.
 
 ## Onboarding and Demos
 
@@ -1078,3 +1037,4 @@ versions are independent of npm and Go: update `project.version` in
 notes in a PR. Merging to `main` publishes an unpublished version automatically
 after the Python checks pass. See the [Python release guide](packages/sdk-python/README.md#releasing)
 for one-time PyPI setup, verification, and recovery.
+

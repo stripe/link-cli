@@ -5,7 +5,10 @@ import type {
   ITransactionsResource,
   ListTransactionsParams,
 } from '@/resources/interfaces';
-import type { TransactionsPage } from '@/types/index';
+import {
+  INVESTMENT_TRANSACTION_TYPES,
+  type TransactionsPage,
+} from '@/types/index';
 
 const transactionSchema = z.looseObject({
   id: z.string(),
@@ -17,6 +20,19 @@ const transactionSchema = z.looseObject({
   origin: z.enum(['link', 'external_connection']),
   category: z.string().nullable(),
   status: z.string(),
+  investment_details: z
+    .looseObject({
+      type: z
+        .enum(INVESTMENT_TRANSACTION_TYPES)
+        .or(z.string())
+        .nullable()
+        .optional(),
+      quantity_decimal: z.string().nullable().optional(),
+      unit_price: z.number().nullable().optional(),
+      fees: z.number().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
 });
 const transactionsPageSchema = z.union([
   z.array(transactionSchema).transform((data) => ({ data })),

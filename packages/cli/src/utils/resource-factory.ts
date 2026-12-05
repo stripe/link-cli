@@ -3,13 +3,16 @@ import {
   type IApprovalPolicyResource,
   type IAttestationsResource,
   type IBalancesResource,
+  type IHoldingsResource,
   type IIdentityCredentialsResource,
   type IInsightsResource,
+  type IMppResource,
   type IPaymentMethodsResource,
   type IReportResource,
   type IShippingAddressResource,
   type ISourcesResource,
   type ISpendRequestResource,
+  type ITaxLotsResource,
   type ITransactionsResource,
   type IUcpResource,
   type IUserInfoResource,
@@ -134,9 +137,12 @@ export class ResourceFactory {
   private insightsResource?: IInsightsResource;
   private sourcesResource?: ISourcesResource;
   private balancesResource?: IBalancesResource;
+  private holdingsResource?: IHoldingsResource;
+  private taxLotsResource?: ITaxLotsResource;
   private webBotAuthResource?: IWebBotAuthResource;
   private reportResource?: IReportResource;
   private ucpResource?: IUcpResource;
+  private mppResource?: IMppResource;
 
   constructor(options: ResourceFactoryOptions = {}) {
     this.verbose = options.verbose ?? false;
@@ -373,6 +379,20 @@ export class ResourceFactory {
     return resource;
   }
 
+  createHoldingsResource(): IHoldingsResource {
+    if (this.holdingsResource) return this.holdingsResource;
+    const resource = sanitizeResource(this.createSdkClient().holdings);
+    this.holdingsResource = resource;
+    return resource;
+  }
+
+  createTaxLotsResource(): ITaxLotsResource {
+    if (this.taxLotsResource) return this.taxLotsResource;
+    const resource = sanitizeResource(this.createSdkClient().taxLots);
+    this.taxLotsResource = resource;
+    return resource;
+  }
+
   createWebBotAuthResource(): IWebBotAuthResource {
     if (this.webBotAuthResource) {
       return this.webBotAuthResource;
@@ -400,6 +420,13 @@ export class ResourceFactory {
 
     const resource = sanitizeResource(this.createSdkClient().ucp);
     this.ucpResource = resource;
+    return resource;
+  }
+
+  createMppResource(): IMppResource {
+    if (this.mppResource) return this.mppResource;
+    const resource = this.createSdkClient().mpp;
+    this.mppResource = resource;
     return resource;
   }
 }

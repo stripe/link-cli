@@ -61,6 +61,9 @@ export type SpendRequestStatus =
 
 export type NextActionType =
   | 'ssn_verification'
+  | 'credit_file_match_ca'
+  | 'rfc_verification_mx'
+  | 'doc_upload_ca'
   | 'identity_verification'
   | 'contact_support'
   | 'select_payment_method'
@@ -205,6 +208,7 @@ export type AgentWalletVerificationStatus =
   | 'not_required'
   | 'ssn_verification'
   | 'credit_file_match_ca'
+  | 'rfc_verification_mx'
   | 'identity_verification'
   | 'doc_upload_ca'
   | 'pending'
@@ -318,6 +322,34 @@ export interface ShippingAddressRecord {
 
 export type TransactionOrigin = 'link' | 'external_connection';
 
+/** Activity values known to this SDK; future server values remain valid. */
+export const INVESTMENT_TRANSACTION_TYPES = [
+  'buy',
+  'sell',
+  'dividend',
+  'interest',
+  'fee',
+  'transfer',
+  'contribution',
+  'withdrawal',
+  'split',
+  'cash',
+  'cancel',
+  'other',
+] as const;
+export type InvestmentTransactionType =
+  | (typeof INVESTMENT_TRANSACTION_TYPES)[number]
+  | (string & Record<never, never>);
+
+export interface InvestmentDetails {
+  type?: InvestmentTransactionType | null;
+  /** Decimal quantity text is preserved without numeric conversion. */
+  quantity_decimal?: string | null;
+  unit_price?: number | null;
+  fees?: number | null;
+  [key: string]: unknown;
+}
+
 export interface Transaction {
   id: string;
   source_id: string | null;
@@ -328,6 +360,7 @@ export interface Transaction {
   origin: TransactionOrigin;
   category: string | null;
   status: string;
+  investment_details?: InvestmentDetails | null;
 }
 
 export interface TransactionsPage {
@@ -379,7 +412,50 @@ export interface InsightsPage {
   [key: string]: unknown;
 }
 
+/** Account categories, separate from source transport types such as bank_account. */
+export const SOURCE_CATEGORIES = [
+  'cash',
+  'credit',
+  'investment',
+  'other',
+] as const;
+export type SourceCategory =
+  | (typeof SOURCE_CATEGORIES)[number]
+  | (string & Record<never, never>);
+
+/** Account subcategories, independent of a source's payment or connection type. */
+export const SOURCE_SUBCATEGORIES = [
+  'checking',
+  'savings',
+  'mortgage',
+  'line_of_credit',
+  'credit_card',
+  'brokerage',
+  'trust',
+  'retirement',
+  'pension',
+  'cd',
+  'crypto',
+  'hsa',
+  'employee_stock',
+  '401a',
+  '401k',
+  '403b',
+  '529',
+  'ira',
+  'roth',
+  'sarsep',
+  'ugma',
+  'utma',
+  'other',
+] as const;
+export type SourceSubcategory =
+  | (typeof SOURCE_SUBCATEGORIES)[number]
+  | (string & Record<never, never>);
+
 export interface Source {
+  category?: SourceCategory | null;
+  subcategory?: SourceSubcategory | null;
   id?: string | null;
   name?: string | null;
   type?: string | null;
@@ -405,11 +481,23 @@ export interface CreditBalance {
   used: Record<string, number> | null;
 }
 
+export interface InvestmentBalance {
+  available_cash?: Record<string, number> | null;
+  margin?: Record<string, number> | null;
+  [key: string]: unknown;
+}
+
+export const BALANCE_TYPES = ['cash', 'credit', 'investment'] as const;
+export type BalanceType =
+  | (typeof BALANCE_TYPES)[number]
+  | (string & Record<never, never>);
+
 export interface Balance {
   source_id: string;
-  type: 'cash' | 'credit';
+  type: BalanceType;
   cash?: CashBalance | null;
   credit?: CreditBalance | null;
+  investment?: InvestmentBalance | null;
   current: number;
   currency: string;
   as_of: string;
@@ -419,6 +507,61 @@ export interface Balance {
 export interface BalancesPage {
   data: Balance[];
   has_more?: boolean;
+  [key: string]: unknown;
+}
+
+/** Position direction, distinct from the security's asset type. */
+export const HOLDING_POSITION_TYPES = ['long', 'short'] as const;
+export type HoldingPositionType =
+  | (typeof HOLDING_POSITION_TYPES)[number]
+  | (string & Record<never, never>);
+
+/** Link security types; crypto uses Link's wire name rather than cryptocurrency. */
+export const HOLDING_TYPES = [
+  'stock',
+  'mutual_fund',
+  'bond',
+  'option',
+  'cd',
+  'annuity',
+  'crypto',
+  'other',
+] as const;
+export type HoldingType =
+  | (typeof HOLDING_TYPES)[number]
+  | (string & Record<never, never>);
+
+export interface Holding {
+  id: string;
+  source_id: string;
+  description: string | null;
+  security_name: string | null;
+  total_market_value: Record<string, number>;
+  quantity: number;
+  as_of_date: string | null;
+  position_type: HoldingPositionType;
+  type: HoldingType;
+  ticker_symbol?: string | null;
+  [key: string]: unknown;
+}
+
+export interface HoldingsPage {
+  data: Holding[];
+  has_more: boolean;
+  [key: string]: unknown;
+}
+
+export interface TaxLot {
+  id: string;
+  purchased_date: string;
+  cost_basis: number | null;
+  quantity: number;
+  [key: string]: unknown;
+}
+
+export interface TaxLotsPage {
+  data: TaxLot[];
+  has_more: boolean;
   [key: string]: unknown;
 }
 
