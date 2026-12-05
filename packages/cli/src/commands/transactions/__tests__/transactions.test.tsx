@@ -218,6 +218,44 @@ describe('transactions list component', () => {
     },
   );
 
+  it('formats investment unit price and fees in a two decimal currency like IDR', async () => {
+    Object.defineProperty(process.stdout, 'columns', {
+      configurable: true,
+      value: 160,
+    });
+    try {
+      const { lastFrame } = renderAtWidth(
+        <TransactionsList
+          resource={makeResource({
+            data: [
+              transaction({
+                amount: -50050,
+                currency: 'idr',
+                investment_details: { unit_price: 123450, fees: 750 },
+              }),
+            ],
+          })}
+          onComplete={() => {}}
+        />,
+        160,
+      );
+      await vi.waitFor(() => {
+        const row = (lastFrame() ?? '')
+          .split('\n')
+          .find((line) => line.includes('2026-06-08'));
+        expect(row).toContain('-IDR\u00a0500.50');
+        expect(row).toContain(
+          'Unit price IDR\u00a01,234.50 · Fees IDR\u00a07.50',
+        );
+      });
+    } finally {
+      Object.defineProperty(process.stdout, 'columns', {
+        configurable: true,
+        value: undefined,
+      });
+    }
+  });
+
   it.each([
     undefined,
     null,

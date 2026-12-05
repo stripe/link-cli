@@ -255,6 +255,39 @@ describe('balances list component', () => {
     });
   });
 
+  it('formats investment amounts in a two decimal currency like IDR', async () => {
+    const { lastFrame } = renderAtWidth(
+      <BalancesList
+        resource={makeResource({
+          data: [
+            {
+              source_id: 'csmrpd_investment',
+              type: 'investment',
+              current: 1000050,
+              currency: 'idr',
+              as_of: '2026-11-15',
+              investment: {
+                available_cash: { idr: 12000 },
+                margin: { idr: 30050 },
+              },
+            },
+          ],
+        })}
+        onComplete={() => {}}
+      />,
+    );
+    await vi.waitFor(() => {
+      const row =
+        (lastFrame() ?? '')
+          .split('\n')
+          .find((line) => line.includes('csmrpd_investment')) ?? '';
+      expect(row).toContain('IDR\u00a010,000.50');
+      expect(row).toContain(
+        'Portfolio value: IDR\u00a010,000.50 · Cash: IDR\u00a0120.00 · Margin: IDR\u00a0300.50',
+      );
+    });
+  });
+
   it.each([
     [null, ['Cash: unknown', 'Margin: unknown'], []],
     [{ available_cash: null }, ['Cash: unknown'], ['Margin:']],

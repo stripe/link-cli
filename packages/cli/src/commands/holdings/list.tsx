@@ -8,7 +8,7 @@ import { Box, Text, useApp } from 'ink';
 import Spinner from 'ink-spinner';
 import { useCallback } from 'react';
 import { useAsyncAction } from '../../hooks/use-async-action';
-import { formatAmount } from '../../utils/format-amount';
+import { formatLinkAmount } from '../../utils/format-amount';
 import { investmentApiError } from '../../utils/investment-api-error';
 import { sanitizeText } from '../../utils/sanitize-text';
 import { posixShellQuote } from '../../utils/shell-quote';
@@ -38,7 +38,7 @@ function holdingsTable(holdings: Holding[], terminalWidth: number) {
       : holding.security_name || '—',
     String(holding.quantity),
     Object.entries(holding.total_market_value)
-      .map(([currency, amount]) => formatAmount(amount, currency))
+      .map(([currency, amount]) => formatLinkAmount(amount, currency))
       .join(', ') || '—',
     holding.id,
     [

@@ -9,7 +9,7 @@ import Spinner from 'ink-spinner';
 import type React from 'react';
 import { useCallback } from 'react';
 import { useAsyncAction } from '../../hooks/use-async-action';
-import { formatAmount, formatLinkAmount } from '../../utils/format-amount';
+import { formatLinkAmount } from '../../utils/format-amount';
 
 interface TransactionsListProps {
   resource: ITransactionsResource;
@@ -58,7 +58,7 @@ function investmentDetails(transaction: Transaction): string {
   const price =
     details.unit_price == null
       ? null
-      : formatAmount(details.unit_price, transaction.currency);
+      : formatLinkAmount(details.unit_price, transaction.currency);
   if (details.quantity_decimal != null) {
     parts.push(
       price === null
@@ -69,7 +69,7 @@ function investmentDetails(transaction: Transaction): string {
     parts.push(`Unit price ${price}`);
   }
   if (details.fees != null && details.fees !== 0) {
-    parts.push(`Fees ${formatAmount(details.fees, transaction.currency)}`);
+    parts.push(`Fees ${formatLinkAmount(details.fees, transaction.currency)}`);
   }
   return parts.join(' · ');
 }
