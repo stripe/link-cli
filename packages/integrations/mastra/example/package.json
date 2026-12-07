@@ -14,7 +14,7 @@
     "@mastra/libsql": "1.25.0",
     "@mastra/memory": "1.35.0",
     "@stripe/link-integrations-mastra": "workspace:*",
-    "zod": "^4.6.5"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@stripe/link-typescript-config": "workspace:*",
