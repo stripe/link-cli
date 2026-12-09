@@ -147,6 +147,14 @@ const (
 	RecurringIntervalYear  RecurringInterval = "year"
 )
 
+// SpendRequestBufferSource identifies who chose a spend request's buffer amount.
+type SpendRequestBufferSource string
+
+const (
+	SpendRequestBufferSourceAutomatic   SpendRequestBufferSource = "automatic"
+	SpendRequestBufferSourceManuallySet SpendRequestBufferSource = "manually_set"
+)
+
 // SpendRequestRecurring contains the terms of a recurring spend request.
 type SpendRequestRecurring struct {
 	Interval      RecurringInterval `json:"interval"`
@@ -291,6 +299,11 @@ type SpendRequest struct {
 	Recurring *SpendRequestRecurring `json:"recurring,omitempty"`
 	CreatedAt string                 `json:"created_at"`
 	UpdatedAt string                 `json:"updated_at"`
+	// BufferAmount is the effective buffer on top of Amount; the ceiling is
+	// Amount + BufferAmount. Nil when the API returns null or omits it.
+	BufferAmount *int64 `json:"buffer_amount,omitempty"`
+	// BufferSource reports whether Link chose the buffer or the caller set it.
+	BufferSource *SpendRequestBufferSource `json:"buffer_source,omitempty"`
 }
 
 // UnmarshalJSON converts the API's Unix expiry to an ISO timestamp in UTC.

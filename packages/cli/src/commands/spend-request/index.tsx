@@ -298,6 +298,7 @@ export function createSpendRequestCli(
         network_id: networkId,
         merchant_account_id: merchantAccountId,
         amount: opts.amount,
+        buffer_amount: opts.bufferAmount,
         currency: opts.currency,
         merchant_name: opts.merchantName,
         merchant_url: opts.merchantUrl,
@@ -450,6 +451,8 @@ export function createSpendRequestCli(
       if (opts.paymentMethodId !== undefined)
         params.payment_details = opts.paymentMethodId;
       if (opts.amount !== undefined) params.amount = opts.amount;
+      if (opts.bufferAmount !== undefined)
+        params.buffer_amount = opts.bufferAmount;
       if (opts.merchantUrl !== undefined)
         params.merchant_url = opts.merchantUrl;
       if (opts.profileId !== undefined) params.profile_id = opts.profileId;

@@ -187,3 +187,62 @@ func TestSpendRequestExpirySerialization(t *testing.T) {
 		})
 	}
 }
+
+func TestSpendRequestBufferAmount(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		buffer *int64
+		want   any
+	}{
+		{name: "explicit", buffer: bufferAmountPtr(1500), want: float64(1500)},
+		{name: "opt out", buffer: bufferAmountPtr(0), want: float64(0)},
+		{name: "omitted", buffer: nil, want: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, err := NewClient(Options{
+				AccessToken: "token",
+				HTTPClient: &http.Client{Transport: callbackTestTransport(func(request *http.Request) (*http.Response, error) {
+					var body map[string]any
+					assertNoError(t, json.NewDecoder(request.Body).Decode(&body))
+					if got, ok := body["buffer_amount"]; tc.want == nil && ok || tc.want != nil && got != tc.want {
+						t.Fatalf("buffer_amount = %v (present=%v), want %v", got, ok, tc.want)
+					}
+					return &http.Response{
+						StatusCode: http.StatusOK, Header: make(http.Header),
+						Body: io.NopCloser(strings.NewReader(`{"id":"sr_buffer","status":"created","amount":8500,"buffer_amount":1500,"buffer_source":"manually_set"}`)),
+					}, nil
+				})},
+			})
+			assertNoError(t, err)
+			amount := int64(8500)
+			result, err := client.SpendRequests.Create(context.Background(), CreateSpendRequestParams{
+				Context: "groceries", Amount: &amount, BufferAmount: tc.buffer,
+			})
+			assertNoError(t, err)
+			if result.BufferAmount == nil || *result.BufferAmount != 1500 {
+				t.Fatalf("unexpected buffer_amount: %#v", result.BufferAmount)
+			}
+			if result.BufferSource == nil || *result.BufferSource != SpendRequestBufferSourceManuallySet {
+				t.Fatalf("unexpected buffer_source: %#v", result.BufferSource)
+			}
+		})
+	}
+}
+
+func TestUpdateSpendRequestBufferAmount(t *testing.T) {
+	encoded, err := json.Marshal(UpdateSpendRequestParams{BufferAmount: bufferAmountPtr(0)})
+	assertNoError(t, err)
+	if string(encoded) != `{"buffer_amount":0}` {
+		t.Fatalf("unexpected update body: %s", encoded)
+	}
+}
+
+func TestSpendRequestNullBufferFields(t *testing.T) {
+	var request SpendRequest
+	assertNoError(t, json.Unmarshal([]byte(`{"id":"sr","status":"created","buffer_amount":null,"buffer_source":null}`), &request))
+	if request.BufferAmount != nil || request.BufferSource != nil {
+		t.Fatalf("expected nil buffer fields: %#v %#v", request.BufferAmount, request.BufferSource)
+	}
+}
+
+func bufferAmountPtr(value int64) *int64 { return &value }

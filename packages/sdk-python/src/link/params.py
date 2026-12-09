@@ -75,6 +75,8 @@ class CreateSpendRequestParams(TypedDict, total=False):
     network_id: str | None
     merchant_account_id: str | None
     amount: int | None
+    # Experimental. 0..amount minor units; omit for an automatic buffer, 0 to opt out.
+    buffer_amount: int | None
     currency: str | None
     merchant_name: str | None
     merchant_url: str | None
@@ -92,6 +94,8 @@ class CreateSpendRequestParams(TypedDict, total=False):
 class UpdateSpendRequestParams(TypedDict, total=False):
     payment_details: str | None
     amount: int | None
+    # Experimental. Only while created or pending_approval; 0 removes the buffer.
+    buffer_amount: int | None
     merchant_url: str | None
     profile_id: str | None
     merchant_id: str | None

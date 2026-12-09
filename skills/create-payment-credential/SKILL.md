@@ -239,6 +239,17 @@ context was supplied. Retrieve the request to check its status after a callback.
 
 **Amounts** (`--amount`, `unit_amount`, and `--total` amounts) are integers in the currency's smallest unit (e.g. cents): `1999` is $19.99 USD or €19.99 EUR. Some currencies have no minor unit, so `1999` in `jpy` is ¥1,999.
 
+**Buffers (experimental):** `--buffer-amount <minor units>` on `spend-request
+create` or `update` adds an extra amount, from `0` up to `--amount`, that may be
+charged on top of `--amount` for tips, substitutions, incidentals, or currency
+float. The spending ceiling is amount plus buffer. Keep `--amount` as the expected
+price and explain the possible extra charge in `context`. Omit the flag to let
+Link choose a buffer automatically; pass `0` to opt out. Update is only allowed
+while the request is `created` or `pending_approval`. The flag is opt-in: the API
+rejects it as an unknown parameter unless it is enabled for the account, so only
+use it when told it is available. Responses include `buffer_amount` and
+`buffer_source` (`automatic` or `manually_set`).
+
 **Delayed merchant charges:** `spend-request create --expires-at <timestamp>`
 accepts Unix seconds or an ISO 8601 timestamp ending in `Z` (UTC), such as
 `2027-02-01T12:00:00Z`. The CLI converts ISO input to Unix seconds for the API. Returned request `expires_at` is an ISO

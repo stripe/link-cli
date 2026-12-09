@@ -626,6 +626,37 @@ returned credential `valid_until` before use. A later request expiry does not
 guarantee payment: funds and payment-method checks can still fail when the
 merchant charges. It also does not make a one-time SPT reusable.
 
+#### Buffers for tips and price changes (experimental)
+
+`--buffer-amount` is experimental and opt-in. Until it is enabled for your
+account, the API rejects it as an unknown parameter.
+
+Use `spend-request create --buffer-amount <minor units>` when the final charge
+may be higher than the checkout amount, such as tips, grocery substitutions,
+hotel incidentals, or currency float. `--amount` stays the expected price; the
+buffer is the extra amount that may be authorized or captured on top of it. The
+spending ceiling is `amount + buffer_amount`.
+
+```bash
+link-cli spend-request create \
+  --merchant-name "Instacart" \
+  --merchant-url "https://www.instacart.com" \
+  --amount 8500 --currency usd \
+  --buffer-amount 1500 \
+  --context 'Grocery order from Safeway. Cart total is $85. Final charge may be up to $100 to cover substitutions and tip.'
+```
+
+- The buffer is an integer from `0` up to `--amount`.
+- Omit `--buffer-amount` to let Link choose a buffer automatically. Pass `0` to
+  opt out.
+- For recurring requests, the buffer applies per period, like `--amount`.
+- `spend-request update <id> --buffer-amount <n>` changes it, only while the
+  request is `created` or `pending_approval`.
+
+Responses include `buffer_amount` (integer or `null`) and `buffer_source`
+(`automatic`, `manually_set`, or `null`). Interactive create, update, and
+retrieve output shows the buffer next to the amount.
+
 #### Recurring payments
 
 For a subscription or other recurring purchase, confirm the spending limit and
