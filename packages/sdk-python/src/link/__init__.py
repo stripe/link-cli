@@ -16,6 +16,7 @@ from ._types import (
     RecurringInterval,
     ReportOutcome,
     ReportTag,
+    SpendRequestBufferSource,
     SpendRequestStatus,
     TransactionOrigin,
 )
@@ -113,6 +114,7 @@ __all__ = [
     "NextActionResolution",
     "CredentialType",
     "RecurringInterval",
+    "SpendRequestBufferSource",
     "ApprovalMethod",
     "DeviceType",
     "AuthenticationMethod",

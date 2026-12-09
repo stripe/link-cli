@@ -447,6 +447,39 @@ async def test_create_recurring_terms(
         assert body["recurring"] == recurring
 
 
+@pytest.mark.parametrize("buffer_amount", [None, 0, 1500])
+async def test_create_buffer_amount(api: API, buffer_amount: int | None) -> None:
+    api.respond(
+        {
+            **SPEND,
+            "amount": 8500,
+            "buffer_amount": 1500,
+            "buffer_source": "manually_set",
+        }
+    )
+    result = await api.call(
+        "spend_requests",
+        "create",
+        context=CONTEXT,
+        amount=8500,
+        buffer_amount=buffer_amount,
+    )
+    body = json.loads(api.requests[0].content)
+    if buffer_amount is None:
+        assert "buffer_amount" not in body
+    else:
+        assert body["buffer_amount"] == buffer_amount
+    assert result.buffer_amount == 1500
+    assert result.buffer_source == "manually_set"
+
+
+async def test_update_buffer_amount(api: API) -> None:
+    api.respond({**SPEND, "buffer_amount": 0, "buffer_source": "manually_set"})
+    result = await api.call("spend_requests", "update", "sr_123", buffer_amount=0)
+    assert json.loads(api.requests[0].content) == {"buffer_amount": 0}
+    assert result.buffer_amount == 0
+
+
 @pytest.mark.parametrize(
     "expires_at", [1_800_000_000, "2027-01-15T08:00:00Z", "2027-01-15T08:00:00.999Z"]
 )

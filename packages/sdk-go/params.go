@@ -42,6 +42,12 @@ type CreateSpendRequestParams struct {
 	// subject to country limits. Omit for 7 days one-time or the country maximum recurring.
 	// Does not extend the approval window.
 	ExpiresAt *int64 `json:"expires_at,omitempty"`
+	// BufferAmount is extra minor units that may be authorized or captured on top
+	// of Amount (tips, substitutions, incidentals). Integer from 0 up to Amount;
+	// the ceiling is Amount + BufferAmount. Nil lets Link choose a buffer
+	// automatically; a pointer to 0 opts out. Experimental: rejected as an
+	// unknown parameter unless enabled for your account.
+	BufferAmount *int64 `json:"buffer_amount,omitempty"`
 }
 
 func (params CreateSpendRequestParams) MarshalJSON() ([]byte, error) {
@@ -70,6 +76,10 @@ type UpdateSpendRequestParams struct {
 	Currency       *string    `json:"currency,omitempty"`
 	LineItems      []LineItem `json:"line_items,omitempty"`
 	Totals         []Total    `json:"totals,omitempty"`
+	// BufferAmount replaces the buffer on top of Amount; a pointer to 0 removes it.
+	// Only updatable while the request is created or pending_approval.
+	// Experimental: rejected as an unknown parameter unless enabled for your account.
+	BufferAmount *int64 `json:"buffer_amount,omitempty"`
 }
 
 func (params UpdateSpendRequestParams) MarshalJSON() ([]byte, error) {

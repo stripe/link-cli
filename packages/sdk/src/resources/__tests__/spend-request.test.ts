@@ -103,6 +103,57 @@ describe('SpendRequestResource', () => {
     });
 
     it.each([false, true])(
+      'sends buffer_amount and returns buffer fields with delegated approval=%s',
+      async (approve) => {
+        mockFetchResponse(200, {
+          ...spendRequestResponse,
+          amount: 8500,
+          buffer_amount: 1500,
+          buffer_source: 'manually_set',
+        });
+        const result = await repo.create({
+          ...validParams,
+          amount: 8500,
+          buffer_amount: 1500,
+          approve,
+        });
+        const [url, opts] = mockFetch.mock.calls[0]!;
+        expect(url).toBe(
+          `https://api.link.com/spend_requests${approve ? '/create_delegated' : ''}`,
+        );
+        expect(JSON.parse(opts.body).buffer_amount).toBe(1500);
+        expect(result.buffer_amount).toBe(1500);
+        expect(result.buffer_source).toBe('manually_set');
+      },
+    );
+
+    it('sends buffer_amount 0 to opt out of automatic buffering', async () => {
+      mockFetchResponse(200, {
+        ...spendRequestResponse,
+        buffer_amount: 0,
+        buffer_source: 'manually_set',
+      });
+      await repo.create({ ...validParams, buffer_amount: 0 });
+      expect(JSON.parse(mockFetch.mock.calls[0]![1].body).buffer_amount).toBe(
+        0,
+      );
+    });
+
+    it('omits buffer_amount when not set and accepts null buffer fields', async () => {
+      mockFetchResponse(200, {
+        ...spendRequestResponse,
+        buffer_amount: null,
+        buffer_source: null,
+      });
+      const result = await repo.create(validParams);
+      expect(JSON.parse(mockFetch.mock.calls[0]![1].body)).not.toHaveProperty(
+        'buffer_amount',
+      );
+      expect(result.buffer_amount).toBeNull();
+      expect(result.buffer_source).toBeNull();
+    });
+
+    it.each([false, true])(
       'passes callback context unchanged with delegated approval=%s',
       async (approve) => {
         mockFetchResponse(200, spendRequestResponse);
@@ -466,6 +517,25 @@ describe('SpendRequestResource', () => {
   });
 
   describe('updateSpendRequest', () => {
+    it('sends buffer_amount in the update body', async () => {
+      mockFetchResponse(200, {
+        ...spendRequestResponse,
+        buffer_amount: 500,
+        buffer_source: 'manually_set',
+      });
+
+      const result = await repo.update('si_123', { buffer_amount: 500 });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.link.com/spend_requests/si_123',
+        expect.objectContaining({
+          body: JSON.stringify({ buffer_amount: 500 }),
+        }),
+      );
+      expect(result.buffer_amount).toBe(500);
+      expect(result.buffer_source).toBe('manually_set');
+    });
+
     it('sends POST to correct endpoint with JSON body', async () => {
       mockFetchResponse(200, {
         ...spendRequestResponse,

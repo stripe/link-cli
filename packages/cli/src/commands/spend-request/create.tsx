@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DISPLAY_DELAY_MS } from '../../utils/constants';
 import { writeCredentialFile } from '../../utils/credential-output';
 import { formatAmount } from '../../utils/format-amount';
+import { formatBuffer } from '../../utils/format-buffer';
 import { formatRecurring } from '../../utils/format-recurring';
 import { openUrl } from '../../utils/open-url';
 import { sanitizeDeep } from '../../utils/sanitize-text';
@@ -389,6 +390,16 @@ export const CreateSpendRequest: React.FC<CreateSpendRequestProps> = ({
                 : 'N/A'}
             </Text>
           </Text>
+          {request && formatBuffer(request) !== null && (
+            <Text>
+              Buffer:{' '}
+              <Text bold>
+                {formatBuffer(request, (value) =>
+                  formatAmount(value, request.currency ?? ''),
+                )}
+              </Text>
+            </Text>
+          )}
           {request?.recurring && (
             <Text>
               Recurring: <Text bold>{formatRecurring(request.recurring)}</Text>

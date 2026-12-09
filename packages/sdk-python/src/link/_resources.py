@@ -67,6 +67,7 @@ class SpendRequestsResource:
         network_id: str | None = None,
         merchant_account_id: str | None = None,
         amount: int | None = None,
+        buffer_amount: int | None = None,
         currency: str | None = None,
         merchant_name: str | None = None,
         merchant_url: str | None = None,
@@ -88,6 +89,8 @@ class SpendRequestsResource:
         Use at least 3 hours ahead, up to 365 days one-time or 1827 days recurring,
         subject to country limits. Omit for 7 days one-time or the country maximum
         recurring. The approval window still applies.
+        buffer_amount (experimental) is extra minor units allowed on top of amount,
+        from 0 up to amount. Omit for an automatic buffer; pass 0 to opt out.
         """
         params: CreateSpendRequestParams = {
             "context": context,
@@ -99,6 +102,7 @@ class SpendRequestsResource:
             "network_id": network_id,
             "merchant_account_id": merchant_account_id,
             "amount": amount,
+            "buffer_amount": buffer_amount,
             "currency": currency,
             "merchant_name": merchant_name,
             "merchant_url": merchant_url,
@@ -119,6 +123,7 @@ class SpendRequestsResource:
         *,
         payment_details: str | None = None,
         amount: int | None = None,
+        buffer_amount: int | None = None,
         merchant_url: str | None = None,
         profile_id: str | None = None,
         merchant_id: str | None = None,
@@ -130,6 +135,7 @@ class SpendRequestsResource:
         params: UpdateSpendRequestParams = {
             "payment_details": payment_details,
             "amount": amount,
+            "buffer_amount": buffer_amount,
             "merchant_url": merchant_url,
             "profile_id": profile_id,
             "merchant_id": merchant_id,

@@ -1382,3 +1382,81 @@ describe('spend-request', () => {
     });
   });
 });
+
+describe('spend-request buffer display', () => {
+  const buffered = {
+    buffer_amount: 1500,
+    buffer_source: 'manually_set' as const,
+  };
+
+  it('CreateSpendRequest shows the buffer next to the amount', async () => {
+    const repo = makeMockRepo(makeSpendRequest(buffered));
+    const { lastFrame } = render(
+      <CreateSpendRequest
+        repository={repo}
+        params={{
+          payment_details: 'pm_1',
+          amount: 1000,
+          buffer_amount: 1500,
+          currency: 'usd',
+          merchant_name: 'Acme',
+          merchant_url: 'https://example.com',
+          context: 'x'.repeat(100),
+        }}
+        onComplete={() => {}}
+      />,
+    );
+    await vi.waitFor(() => {
+      const frame = lastFrame();
+      expect(frame).toContain('Spend request created');
+      expect(frame).toMatch(/Buffer:\s+\$15\.00 \(manually_set\)/);
+    });
+  });
+
+  it('UpdateSpendRequest shows the buffer', async () => {
+    const repo = makeMockRepo(
+      makeSpendRequest({ ...buffered, status: 'created' }),
+    );
+    const { lastFrame } = render(
+      <UpdateSpendRequest
+        repository={repo}
+        id="sr_test"
+        params={{ buffer_amount: 1500 }}
+        onComplete={() => {}}
+      />,
+    );
+    await vi.waitFor(() => {
+      const frame = lastFrame();
+      expect(frame).toContain('Spend request updated');
+      expect(frame).toMatch(/Buffer:\s+1500 \(manually_set\)/);
+    });
+  });
+
+  it('RetrieveSpendRequest shows an automatic buffer and hides a missing one', async () => {
+    const { lastFrame } = render(
+      <RetrieveSpendRequest
+        repository={makeMockRepo(
+          makeSpendRequest({ buffer_amount: 1300, buffer_source: 'automatic' }),
+        )}
+        id="sr_test"
+        onComplete={() => {}}
+      />,
+    );
+    await vi.waitFor(() => {
+      expect(lastFrame()).toMatch(/Buffer:\s+1300 \(automatic\)/);
+    });
+
+    const { lastFrame: lastFrameWithout } = render(
+      <RetrieveSpendRequest
+        repository={makeMockRepo(makeSpendRequest())}
+        id="sr_test"
+        onComplete={() => {}}
+      />,
+    );
+    await vi.waitFor(() => {
+      const frame = lastFrameWithout();
+      expect(frame).toContain('Spend request approved');
+      expect(frame).not.toContain('Buffer:');
+    });
+  });
+});

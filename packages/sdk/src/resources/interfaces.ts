@@ -87,6 +87,14 @@ export interface CreateSpendRequestParams {
   network_id?: string;
   merchant_account_id?: string;
   amount?: number;
+  /**
+   * Extra amount, in the currency's minor units, that may be authorized or
+   * captured on top of `amount` (tips, substitutions, incidentals, FX float).
+   * Integer from 0 up to `amount`; the spending ceiling is amount + buffer_amount.
+   * Omit to let Link choose a buffer automatically; pass 0 to opt out.
+   * Experimental: rejected as an unknown parameter unless enabled for your account.
+   */
+  buffer_amount?: number;
   currency?: string;
   merchant_name?: string;
   merchant_url?: string;
@@ -117,6 +125,15 @@ export interface CreateSpendRequestParams {
 export interface UpdateSpendRequestParams {
   payment_details?: string;
   amount?: number;
+  /**
+   * Extra amount, in the currency's minor units, that may be authorized or
+   * captured on top of `amount` (tips, substitutions, incidentals, FX float).
+   * Integer from 0 up to `amount`; the spending ceiling is amount + buffer_amount.
+   * Pass 0 to remove the buffer. Only updatable while the request is
+   * created or pending_approval.
+   * Experimental: rejected as an unknown parameter unless enabled for your account.
+   */
+  buffer_amount?: number;
   merchant_url?: string;
   profile_id?: string;
   merchant_id?: string;
