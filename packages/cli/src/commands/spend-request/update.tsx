@@ -8,6 +8,7 @@ import Spinner from 'ink-spinner';
 import type React from 'react';
 import { useCallback, useState } from 'react';
 import { useAsyncAction } from '../../hooks/use-async-action';
+import { formatBuffer } from '../../utils/format-buffer';
 import { openUrl } from '../../utils/open-url';
 import {
   pollUntilSpendRequestUpdate,
@@ -131,6 +132,11 @@ export const UpdateSpendRequest: React.FC<UpdateSpendRequestProps> = ({
             {request?.amount !== undefined ? String(request.amount) : 'N/A'}
           </Text>
         </Text>
+        {request && formatBuffer(request) !== null && (
+          <Text>
+            Buffer: <Text bold>{formatBuffer(request)}</Text>
+          </Text>
+        )}
         <Text>
           Merchant: <Text bold>{request?.merchant_name}</Text>
         </Text>

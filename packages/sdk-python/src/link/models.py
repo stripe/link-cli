@@ -17,6 +17,7 @@ from ._types import (
     NextActionType,
     PaymentOutcome,
     RecurringInterval,
+    SpendRequestBufferSource,
     SpendRequestStatus,
     TransactionOrigin,
 )
@@ -140,6 +141,9 @@ class SpendRequest(LinkModel):
     merchant_url: str | None = None
     context: str | None = None
     amount: int | None = None
+    # Effective buffer on top of amount; the spending ceiling is amount + buffer_amount.
+    buffer_amount: int | None = None
+    buffer_source: SpendRequestBufferSource | str | None = None
     currency: str | None = None
     line_items: list[LineItem] | None = None
     totals: list[Total] | None = None

@@ -1,6 +1,6 @@
 import { Cli, z } from 'incur';
 import { describe, expect, it } from 'vitest';
-import { createOptions, retrieveOptions } from '../schema';
+import { createOptions, retrieveOptions, updateOptions } from '../schema';
 
 describe('recurring interval', () => {
   it('accepts known intervals through the CLI parser and rejects unknown intervals', async () => {
@@ -172,5 +172,54 @@ describe('retrieve snapshot options', () => {
     expect(retrieveOptions.safeParse({ nextAction: 'true' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('buffer amount', () => {
+  it.each([
+    ['create', createOptions.shape.bufferAmount],
+    ['update', updateOptions.shape.bufferAmount],
+  ])('%s parses --buffer-amount from the CLI', async (_name, bufferAmount) => {
+    const cli = Cli.create('test', {
+      options: z.object({ bufferAmount }),
+      run: (c) => c.options,
+    });
+    let stdout = '';
+    await cli.serve(['--buffer-amount', '1500', '--format', 'json'], {
+      stdout: (text) => {
+        stdout += text;
+      },
+      exit: (code) => expect(code).toBe(0),
+    });
+    expect(JSON.parse(stdout)).toEqual({ bufferAmount: 1500 });
+  });
+
+  it.each([createOptions.shape.bufferAmount, updateOptions.shape.bufferAmount])(
+    'accepts 0 to opt out and omission',
+    (bufferAmount) => {
+      expect(bufferAmount.parse(0)).toBe(0);
+      expect(bufferAmount.parse(undefined)).toBeUndefined();
+    },
+  );
+
+  it.each([-1, 1.5, 'abc'])('rejects invalid buffer %s', (value) => {
+    expect(createOptions.shape.bufferAmount.safeParse(value).success).toBe(
+      false,
+    );
+    expect(updateOptions.shape.bufferAmount.safeParse(value).success).toBe(
+      false,
+    );
+  });
+
+  it('marks the flag as experimental in help', async () => {
+    const cli = Cli.create('test', { options: createOptions, run: () => ({}) });
+    let help = '';
+    await cli.serve(['--help'], {
+      stdout: (text) => {
+        help += text;
+      },
+    });
+    expect(help).toContain('--buffer-amount');
+    expect(help).toContain('Experimental');
   });
 });

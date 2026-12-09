@@ -1470,6 +1470,69 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       expect(sentBody.expires_at).toBeUndefined();
     });
 
+    it.each([
+      ['1500', 1500],
+      ['0', 0],
+    ])(
+      'sends buffer_amount in POST body for --buffer-amount %s',
+      async (flag, expected) => {
+        setNextResponse(200, {
+          ...BASE_REQUEST,
+          buffer_amount: expected,
+          buffer_source: 'manually_set',
+        });
+
+        const result = await runProdCli(
+          'spend-request',
+          'create',
+          '--payment-method-id',
+          'pd_prod_test',
+          '--merchant-name',
+          'Test Merchant',
+          '--merchant-url',
+          'https://example.com',
+          '--context',
+          VALID_CONTEXT,
+          '--amount',
+          '5000',
+          '--buffer-amount',
+          flag,
+          '--no-request-approval',
+          '--json',
+        );
+
+        expect(result.exitCode).toBe(0);
+        expect(JSON.parse(lastRequest.body).buffer_amount).toBe(expected);
+        const output = JSON.parse(result.stdout)[0];
+        expect(output.buffer_amount).toBe(expected);
+        expect(output.buffer_source).toBe('manually_set');
+      },
+    );
+
+    it('does not include buffer_amount in POST body when --buffer-amount is omitted', async () => {
+      setNextResponse(200, BASE_REQUEST);
+
+      const result = await runProdCli(
+        'spend-request',
+        'create',
+        '--payment-method-id',
+        'pd_prod_test',
+        '--merchant-name',
+        'Test Merchant',
+        '--merchant-url',
+        'https://example.com',
+        '--context',
+        VALID_CONTEXT,
+        '--amount',
+        '5000',
+        '--no-request-approval',
+        '--json',
+      );
+
+      expect(result.exitCode).toBe(0);
+      expect(JSON.parse(lastRequest.body).buffer_amount).toBeUndefined();
+    });
+
     it('sends recurring terms in POST body when --recurring-interval is used', async () => {
       setNextResponse(200, BASE_REQUEST);
 
@@ -1781,6 +1844,23 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       const sentBody = JSON.parse(lastRequest.body);
       expect(sentBody.payment_details).toBe('pd_updated');
       expect(sentBody.merchant_url).toBe('https://updated.com');
+    });
+
+    it('sends buffer_amount in the update body for --buffer-amount', async () => {
+      setNextResponse(200, { ...BASE_REQUEST, buffer_amount: 0 });
+
+      const result = await runProdCli(
+        'spend-request',
+        'update',
+        'lsrq_prod_001',
+        '--buffer-amount',
+        '0',
+        '--json',
+      );
+
+      expect(result.exitCode).toBe(0);
+      expect(lastRequest.url).toBe('/spend_requests/lsrq_prod_001');
+      expect(JSON.parse(lastRequest.body)).toEqual({ buffer_amount: 0 });
     });
 
     it.each([

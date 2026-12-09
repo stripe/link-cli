@@ -150,12 +150,21 @@ export interface PaymentStatusDetails {
   refund_details?: RefundDetails | null;
 }
 
+export type SpendRequestBufferSource = 'automatic' | 'manually_set';
+
 export interface SpendRequest {
   id: string;
   merchant_name?: string;
   merchant_url?: string;
   context?: string;
   amount?: number;
+  /**
+   * Effective buffer on top of `amount`, in minor units. The spending ceiling is
+   * amount + buffer_amount. Null or absent when the API does not return one.
+   */
+  buffer_amount?: number | null;
+  /** Whether Link chose the buffer (`automatic`) or the caller set it (`manually_set`). */
+  buffer_source?: SpendRequestBufferSource | null;
   currency?: string;
   line_items?: LineItem[];
   totals?: Total[];

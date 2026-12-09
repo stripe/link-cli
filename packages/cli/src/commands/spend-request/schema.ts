@@ -59,6 +59,14 @@ export const createOptions = z
       .describe(
         'Amount in the currency’s minor units. For recurring requests, the spending limit per period',
       ),
+    bufferAmount: z.coerce
+      .number()
+      .int('Buffer amount must be an integer')
+      .nonnegative('Buffer amount must be zero or greater')
+      .optional()
+      .describe(
+        'Experimental (opt-in; the API rejects it as an unknown parameter unless enabled for your account). Extra amount in minor units, from 0 up to --amount, that may be authorized or captured on top of --amount for tips, substitutions, incidentals, or FX float. The ceiling is amount + buffer. Omit to let Link choose a buffer automatically; pass 0 to opt out. For recurring requests, applies per period',
+      ),
     currency: z
       .string()
       .length(3)
@@ -245,6 +253,14 @@ export const updateOptions = z.object({
     .number()
     .optional()
     .describe('Amount in the currency’s minor units'),
+  bufferAmount: z.coerce
+    .number()
+    .int('Buffer amount must be an integer')
+    .nonnegative('Buffer amount must be zero or greater')
+    .optional()
+    .describe(
+      'Experimental (opt-in; the API rejects it as an unknown parameter unless enabled for your account). Replace the buffer in minor units, from 0 up to the amount; pass 0 to remove it. Only allowed while the request is created or pending_approval',
+    ),
   merchantUrl: z.string().optional().describe('Merchant URL'),
   profileId: z.string().optional().describe('Profile ID'),
   merchantId: z.string().optional().describe('Merchant ID'),
