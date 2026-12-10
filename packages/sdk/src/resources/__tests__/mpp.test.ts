@@ -8,9 +8,7 @@ import { decodeMppChallenges, MppResource } from '@/resources/mpp';
 const REQUEST = {
   amount: '1000',
   currency: 'usd',
-  decimals: 2,
-  paymentMethodTypes: ['card'],
-  networkId: 'net_001',
+  methodDetails: { networkId: 'net_001', paymentMethodTypes: ['card'] },
 };
 const CHALLENGE: Challenge.Challenge = {
   id: 'ch_001',
@@ -82,11 +80,7 @@ describe('decodeMppChallenges', () => {
     const header = Challenge.serialize({
       ...CHALLENGE,
       intent: 'session',
-      request: {
-        ...REQUEST,
-        networkId: undefined,
-        methodDetails: { networkId: 'net_nested' },
-      },
+      request: { ...REQUEST, methodDetails: { networkId: 'net_nested' } },
     });
     expect(decodeMppChallenges(header)).toMatchObject([
       {
@@ -99,6 +93,15 @@ describe('decodeMppChallenges', () => {
         'Payment id="x", realm="r", method="tempo", intent="charge", request="e30="',
       ),
     ).toThrow(/stripe charge or session/);
+  });
+
+  it('rejects a top-level networkId, which mppx does not sign', () => {
+    const header = challengeWith({
+      request: { amount: '1000', currency: 'usd', networkId: 'net_001' },
+    });
+    expect(() => decodeMppChallenges(header)).toThrow(
+      'Invalid stripe challenge request: methodDetails.networkId: missing',
+    );
   });
 
   it('returns every supported challenge and ignores unsupported methods', () => {
@@ -561,14 +564,18 @@ describe('MppResource#pay with an approved challenge', () => {
     const approvedRequest = {
       amount: '1000',
       currency: 'usd',
-      methodDetails: { networkId: 'net_001', captureMethod: 'automatic' },
-      paymentMethodTypes: ['card'],
-      decimals: 2,
+      methodDetails: {
+        networkId: 'net_001',
+        paymentMethodTypes: ['card'],
+        captureMethod: 'automatic',
+      },
     };
     const refreshedRequest = {
-      decimals: 2,
-      paymentMethodTypes: ['card'],
-      methodDetails: { captureMethod: 'automatic', networkId: 'net_001' },
+      methodDetails: {
+        captureMethod: 'automatic',
+        paymentMethodTypes: ['card'],
+        networkId: 'net_001',
+      },
       currency: 'usd',
       amount: '1000',
     };
@@ -589,16 +596,39 @@ describe('MppResource#pay with an approved challenge', () => {
   it.each([
     ['amount', { request: { ...REQUEST, amount: '2000' } }],
     ['currency', { request: { ...REQUEST, currency: 'eur' } }],
-    ['decimals', { request: { ...REQUEST, decimals: 6 } }],
     [
       'payment method type',
-      { request: { ...REQUEST, paymentMethodTypes: ['bank_account'] } },
+      {
+        request: {
+          ...REQUEST,
+          methodDetails: {
+            networkId: 'net_001',
+            paymentMethodTypes: ['bank_account'],
+          },
+        },
+      },
     ],
     [
       'payment method list',
-      { request: { ...REQUEST, paymentMethodTypes: ['bank_account', 'card'] } },
+      {
+        request: {
+          ...REQUEST,
+          methodDetails: {
+            networkId: 'net_001',
+            paymentMethodTypes: ['bank_account', 'card'],
+          },
+        },
+      },
     ],
-    ['network', { request: { ...REQUEST, networkId: 'net_002' } }],
+    [
+      'network',
+      {
+        request: {
+          ...REQUEST,
+          methodDetails: { networkId: 'net_002', paymentMethodTypes: ['card'] },
+        },
+      },
+    ],
     ['an added request field', { request: { ...REQUEST, merchant: 'new' } }],
     [
       'a removed request field',
@@ -606,8 +636,7 @@ describe('MppResource#pay with an approved challenge', () => {
         request: {
           amount: '1000',
           currency: 'usd',
-          paymentMethodTypes: ['card'],
-          networkId: 'net_001',
+          methodDetails: { networkId: 'net_001' },
         },
       },
     ],
@@ -652,11 +681,11 @@ describe('MppResource#pay with an approved challenge', () => {
   it('rejects a changed field nested inside the payment request', async () => {
     const approvedRequest = {
       ...REQUEST,
-      methodDetails: { captureMethod: 'automatic', networkId: 'net_001' },
+      methodDetails: { ...REQUEST.methodDetails, captureMethod: 'automatic' },
     };
     const refreshedRequest = {
       ...REQUEST,
-      methodDetails: { captureMethod: 'manual', networkId: 'net_001' },
+      methodDetails: { ...REQUEST.methodDetails, captureMethod: 'manual' },
     };
     const refreshedResponse = challengeResponse(
       challengeWith({ request: refreshedRequest }),

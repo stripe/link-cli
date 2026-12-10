@@ -384,7 +384,7 @@ must remain an error, with no fixture fallback. See the engineering guide in
 link-cli spend-request retrieve <id> --include card --output-file /tmp/link-card.json --format json
 ```
 
-**SPT with 402 flow:** `mpp pay` handles the entire machine payment flow end-to-end. It probes the URL for a 402 challenge, parses the `www-authenticate` header to extract the network ID and amount, creates a one-time spend request, gets user approval, retrieves the SPT, and pays. SPTs created by this flow are single use.
+**SPT with 402 flow:** `mpp pay` handles the entire machine payment flow end-to-end. It probes the URL for a 402 challenge, reads the network ID (`methodDetails.networkId`), amount and currency from the stripe challenge in the `www-authenticate` header, creates a one-time spend request, gets user approval, retrieves the SPT, and pays. SPTs created by this flow are single use.
 
 ```bash
 link-cli mpp pay <url> --context "<description>" [-X POST] [-d '<body>'] [-H 'Name: Value'] [--test]
