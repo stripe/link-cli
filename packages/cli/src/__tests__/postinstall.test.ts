@@ -7,9 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
 const packageRoot = fileURLToPath(new URL('../..', import.meta.url));
 const releaseSkills = path.resolve(packageRoot, '../../skills');
-const root = fs.mkdtempSync(
-  path.join(process.env.FLEET_SCRATCH || os.tmpdir(), 'link-cli-postinstall-'),
-);
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'link-cli-postinstall-'));
 let archive: string;
 let home: string;
 let installed: string;
@@ -88,6 +86,19 @@ function runHook(
   });
 }
 
+function runCli(...args: string[]) {
+  return spawnSync(
+    process.execPath,
+    [path.join(installed, 'dist/cli.js'), ...args],
+    {
+      cwd: installed,
+      env: environment(),
+      encoding: 'utf8',
+      timeout: 15_000,
+    },
+  );
+}
+
 it('installs the packed release skills through the npm lifecycle without npx or a PATH CLI', () => {
   const result = spawnSync(
     'npm',
@@ -158,3 +169,60 @@ it('shows the actual skill-write error and manual command without failing instal
   expect(result.stdout + result.stderr).not.toContain('skipped');
   expect(fs.existsSync(path.join(home, 'npx-called'))).toBe(false);
 });
+
+it('retains a default npm lifecycle failure until a successful manual retry', () => {
+  fs.writeFileSync(path.join(home, '.agents'), 'not a directory');
+  const result = spawnSync(
+    'npm',
+    [
+      'rebuild',
+      '@stripe/link-cli',
+      '--offline',
+      '--foreground-scripts=false',
+      '--ignore-scripts=false',
+    ],
+    {
+      cwd: path.resolve(installed, '../../..'),
+      env: environment(),
+      encoding: 'utf8',
+      timeout: 20_000,
+    },
+  );
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stdout + result.stderr).toBe(0);
+  expect(result.stdout + result.stderr).not.toContain('ENOTDIR');
+
+  for (const args of [
+    ['--version'],
+    ['skills', 'add', '--help'],
+    ['--version'],
+  ]) {
+    const check = runCli(...args);
+    expect(check.status, check.stdout + check.stderr).toBe(0);
+    expect(check.stderr).toContain('ENOTDIR');
+    expect(check.stderr).toContain(
+      "Run 'link-cli skills add' to retry manually.",
+    );
+    expect(check.stdout).not.toContain('automatic skill installation failed');
+  }
+
+  const failedRetry = runCli('skills', 'add');
+  expect(failedRetry.status).toBe(1);
+  expect(runCli('--version').stderr).toContain('ENOTDIR');
+
+  fs.rmSync(path.join(home, '.agents'));
+  const localRetry = runCli('skills', 'add', '--no-global');
+  expect(localRetry.status, localRetry.stdout + localRetry.stderr).toBe(0);
+  expect(runCli('--version').stderr).toContain('ENOTDIR');
+
+  const retry = runCli('skills', 'add');
+  expect(retry.status, retry.stdout + retry.stderr).toBe(0);
+  expect(
+    fs.existsSync(
+      path.join(home, '.agents/skills/create-payment-credential/SKILL.md'),
+    ),
+  ).toBe(true);
+  expect(runCli('--version').stderr).not.toContain(
+    'automatic skill installation failed',
+  );
+}, 30_000);
