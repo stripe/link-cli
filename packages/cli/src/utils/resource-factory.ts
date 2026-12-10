@@ -209,22 +209,33 @@ export class ResourceFactory {
     }
 
     if (this.envAccessToken) {
-      const envAccessToken = this.envAccessToken;
-      const envRefreshToken = this.envRefreshToken;
+      // Env tokens are never written to storage, so keep refreshed (and
+      // rotated) tokens in memory for the rest of this process.
+      let accessToken = this.envAccessToken;
+      let refreshToken = this.envRefreshToken;
+      let refreshing: Promise<string> | undefined;
       const noRefresh = this.noRefresh;
 
       this.accessTokenProvider = async ({ forceRefresh } = {}) => {
-        if (forceRefresh) {
-          if (noRefresh || !envRefreshToken) {
-            throw new LinkAuthenticationError(
-              'Access token expired. Update LINK_ACCESS_TOKEN and retry.',
-            );
-          }
-          const refreshed =
-            await this.createAuthResource().refreshToken(envRefreshToken);
-          return refreshed.access_token;
+        if (!forceRefresh) return accessToken;
+        if (noRefresh || !refreshToken) {
+          throw new LinkAuthenticationError(
+            'Access token expired. Update LINK_ACCESS_TOKEN and retry.',
+          );
         }
-        return envAccessToken;
+        // Share one refresh between concurrent 401s: a rotated refresh token
+        // can only be used once.
+        refreshing ??= this.createAuthResource()
+          .refreshToken(refreshToken)
+          .then((refreshed) => {
+            accessToken = refreshed.access_token;
+            refreshToken = refreshed.refresh_token || refreshToken;
+            return accessToken;
+          })
+          .finally(() => {
+            refreshing = undefined;
+          });
+        return refreshing;
       };
       return this.accessTokenProvider;
     }
