@@ -1,4 +1,5 @@
 import type {
+  DecodedStripeChallenge,
   IMppResource,
   IPaymentMethodsResource,
   ISpendRequestResource,
@@ -37,20 +38,13 @@ export function buildHeaders(
   return result;
 }
 
-export interface MppPayFullFlowOptions {
+export interface MppPayFullFlowOptions extends MppSpendRequestOptions {
   url: string;
   method: string | undefined;
   data: string | undefined;
   headers: string[] | undefined;
-  context: string;
-  amountOverride: number | undefined;
-  paymentMethodId: string | undefined;
-  test: boolean;
-  approve: boolean;
-  useApprovalPolicy?: boolean;
   mpp: IMppResource;
   repository: ISpendRequestResource;
-  paymentMethodsFactory: () => IPaymentMethodsResource;
   onStep?: (step: Step) => void;
   onApprovalUrl?: (url: string) => void;
 }
@@ -80,102 +74,101 @@ export async function runMppPayWithSpendRequest(
   );
 }
 
+export class MppPayInputError extends Error {
+  constructor(
+    readonly code: 'INVALID_INPUT' | 'NO_PAYMENT_METHOD',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'MppPayInputError';
+  }
+}
+
+export interface MppSpendRequestOptions {
+  context: string;
+  amountOverride: number | undefined;
+  paymentMethodId: string | undefined;
+  test: boolean;
+  approve: boolean;
+  useApprovalPolicy?: boolean;
+  paymentMethodsFactory: () => IPaymentMethodsResource;
+}
+
+/**
+ * Builds the one-time SPT spend request for a decoded challenge. Amount,
+ * currency and network come from the challenge; --amount must agree with it.
+ * Throws MppPayInputError for problems the caller can report as input errors.
+ */
+export async function buildMppSpendRequestParams(
+  challenge: DecodedStripeChallenge,
+  opts: MppSpendRequestOptions,
+) {
+  const amount = Number(challenge.request_json.amount);
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new MppPayInputError(
+      'INVALID_INPUT',
+      `Invalid amount in MPP challenge: ${challenge.request_json.amount}`,
+    );
+  }
+  if (opts.amountOverride !== undefined && opts.amountOverride !== amount) {
+    throw new MppPayInputError(
+      'INVALID_INPUT',
+      `--amount must match the MPP challenge amount (${amount})`,
+    );
+  }
+
+  let paymentMethodId = opts.paymentMethodId;
+  if (!paymentMethodId) {
+    const methods = await opts.paymentMethodsFactory().list();
+    if (!methods.length) {
+      throw new MppPayInputError(
+        'NO_PAYMENT_METHOD',
+        'No payment methods found. Add one with `link-cli payment-methods add`.',
+      );
+    }
+    paymentMethodId = methods[0].id;
+  }
+
+  return {
+    payment_details: paymentMethodId,
+    credential_type: 'shared_payment_token' as const,
+    network_id: challenge.network_id,
+    amount,
+    currency: challenge.request_json.currency,
+    context: opts.context,
+    request_approval: true,
+    test: opts.test || undefined,
+    approve: opts.approve || opts.useApprovalPolicy || undefined,
+    use_approval_policy: opts.useApprovalPolicy || undefined,
+  };
+}
+
 export async function runMppPayFullFlow(
   opts: MppPayFullFlowOptions,
 ): Promise<PayResult> {
-  const {
-    url,
-    method,
-    data,
-    headers,
-    context,
-    amountOverride,
-    paymentMethodId,
-    test,
-    approve,
-    useApprovalPolicy,
-    mpp,
-    repository,
-    paymentMethodsFactory,
-    onStep,
-    onApprovalUrl,
-  } = opts;
+  const { url, method, data, headers, mpp, repository, onStep, onApprovalUrl } =
+    opts;
 
-  const requestHeaders = buildHeaders(data, headers);
-
-  // 1. Probe URL
   onStep?.('probing');
   const probe = await mpp.decode({
     url,
     method,
     body: data,
-    headers: requestHeaders,
+    headers: buildHeaders(data, headers),
   });
-
   if (!probe.payment_required) {
     return sanitizeDeep(probe.response);
   }
 
-  // 2. Parse challenge
-  const decoded = probe.challenges[0];
-  const networkId = decoded.network_id;
-  const challengeAmount = decoded.request_json.amount
-    ? Number(decoded.request_json.amount)
-    : undefined;
-  const challengeCurrency = (decoded.request_json.currency as string) ?? 'usd';
-
-  const amount = amountOverride ?? challengeAmount;
-  if (
-    amountOverride !== undefined &&
-    challengeAmount !== undefined &&
-    amountOverride !== challengeAmount
-  ) {
-    throw new Error(
-      `--amount must match the MPP challenge amount (${challengeAmount})`,
-    );
-  }
-  if (!amount) {
-    throw new Error(
-      'Could not determine amount from 402 challenge. Pass --amount explicitly.',
-    );
-  }
-
-  // 3. Get payment method
-  let pmId = paymentMethodId;
-  if (!pmId) {
-    onStep?.('creating');
-    const pmResource = paymentMethodsFactory();
-    const methods = await pmResource.list();
-    if (!methods.length) {
-      throw new Error(
-        'No payment methods found. Add one with `link-cli payment-methods add`.',
-      );
-    }
-    pmId = methods[0].id;
-  }
-
-  // 4. Create spend request
   onStep?.('creating');
-  const createParams = {
-    payment_details: pmId,
-    credential_type: 'shared_payment_token' as const,
-    network_id: networkId,
-    amount,
-    currency: challengeCurrency,
-    context,
-    request_approval: true,
-    test: test || undefined,
-    approve: approve || useApprovalPolicy || undefined,
-    use_approval_policy: useApprovalPolicy || undefined,
-  };
-  const spendRequest = await repository.create(createParams);
+  const spendRequest = await repository.create(
+    await buildMppSpendRequestParams(probe.challenges[0], opts),
+  );
 
-  // 5. Poll for approval
   onStep?.('approving');
   if (spendRequest.approval_url) {
     onApprovalUrl?.(spendRequest.approval_url);
   }
-
   const approved = await pollUntilApproved(repository, spendRequest.id);
   if (approved.status !== 'approved') {
     throw new Error(
@@ -183,8 +176,6 @@ export async function runMppPayFullFlow(
     );
   }
 
-  // 6. Pay
-  onStep?.('signing');
   onStep?.('submitting');
   return sanitizeDeep(
     await mpp.pay(probe.request, {
@@ -194,13 +185,7 @@ export async function runMppPayFullFlow(
   );
 }
 
-export type Step =
-  | 'probing'
-  | 'creating'
-  | 'approving'
-  | 'signing'
-  | 'submitting'
-  | 'done';
+export type Step = 'probing' | 'creating' | 'approving' | 'submitting' | 'done';
 
 export function MppApprovalPrompt({ approvalUrl }: { approvalUrl: string }) {
   useInput((_input, key) => {
@@ -263,7 +248,7 @@ export function MppPay({
   onComplete: (result: PayResult | null) => void;
 }) {
   const [step, setStep] = useState<Step>(
-    spendRequestId ? 'signing' : 'probing',
+    spendRequestId ? 'submitting' : 'probing',
   );
   const [result, setResult] = useState<PayResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -275,7 +260,6 @@ export function MppPay({
         let payResult: PayResult;
 
         if (spendRequestId) {
-          setStep('signing');
           payResult = await runMppPayWithSpendRequest(
             url,
             spendRequestId,
@@ -341,7 +325,6 @@ export function MppPay({
     probing: 'Probing URL for 402 challenge',
     creating: 'Creating spend request',
     approving: 'Waiting for approval',
-    signing: 'Signing credential',
     submitting: 'Submitting payment',
     done: 'Done',
   };

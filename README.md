@@ -697,7 +697,7 @@ link-cli mpp decode \
   --challenge 'Payment id="ch_001", realm="merchant.example", method="stripe", intent="charge", request="..."'
 ```
 
-Use `mpp pay` to complete purchases: 
+Use `mpp pay` to complete purchases on merchants that use the [Machine Payments Protocol](https://mpp.dev). The spend request must use `credential_type: "shared_payment_token"` and you must approve it before paying. Requests created by `mpp pay` are for one-time payments; consumed SPTs require a new spend request.
 
 ```bash
 link-cli mpp pay https://climate.stripe.dev/api/contribute \
@@ -706,6 +706,22 @@ link-cli mpp pay https://climate.stripe.dev/api/contribute \
   --data '{"amount":100}' \
   --header "X-Custom: value"
 ```
+
+In agent mode (`--format json`), the full flow returns `_next.pay_argv` (`{ "command": "mpp", "args": [...] }`) to complete payment. If the new spend request is already approved, it omits polling instructions and `_next.poll_argv`. Otherwise, it also returns `_next.poll_argv` to wait for approval before paying. Invoke continuations directly without a shell. `command` is a Link CLI subcommand, not an executable; pass it and each `args` entry as separate arguments to your trusted CLI entrypoint:
+
+```js
+import { execFile } from 'node:child_process';
+
+const { command, args } = result._next.pay_argv;
+// cliScript is the trusted path to the installed CLI's dist/cli.js.
+execFile(process.execPath, [cliScript, command, ...args], { shell: false });
+```
+
+For the standalone Windows executable, use `execFile(cliExecutable, [command, ...args], { shell: false })`. Avoid npm `.cmd` shims, which require a command shell. Never join, unquote, or re-split an argv array to construct a shell string: URLs, request bodies, and headers can contain merchant-controlled text.
+
+Outside Windows, `_next.pay_command` and `_next.poll_command` remain available with `_next.shell: "posix"`. These strings are quoted **only for POSIX-compatible shells**; pass them verbatim only to such a shell, regardless of where the output was generated. They are unsafe for `cmd.exe` and PowerShell and are omitted on Windows.
+
+Spend-request approval and automatic-resume polling similarly return `_next.argv`. UCP checkout creation returns `_next.argv` as a completion template: after approval, replace only the `<spend_request_id>` argument with the approved ID, preserve the original business argument, and invoke the CLI directly. Do not execute the template before replacement or edit its compatibility string. These flows retain `_next.command` with `_next.shell: "posix"` outside Windows and omit the string on Windows.
 
 #### Link Pay Token
 
@@ -754,39 +770,6 @@ request.
 | Rolling creation rate | 200 per 60 days |
 
 Dollar limits are enforced as the USD equivalent for spend requests in other currencies.
-
-Use `mpp pay` to complete purchases on merchants that use the [Machine Payments Protocol](https://mpp.dev). The spend request must use `credential_type: "shared_payment_token"` and you must approve it before paying. Requests created by `mpp pay` are for one-time payments; consumed SPTs require a new spend request.
-
-```bash
-link-cli mpp pay https://climate.stripe.dev/api/contribute \
-  --spend-request-id lsrq_001 \
-  --method POST \
-  --data '{"amount":100}' \
-  --header "X-Custom: value"
-```
-
-In agent mode (`--format json`), the full flow returns `_next.pay_argv` (`{ "command": "mpp", "args": [...] }`) to complete payment. If the new spend request is already approved, it omits polling instructions and `_next.poll_argv`. Otherwise, it also returns `_next.poll_argv` to wait for approval before paying. Invoke continuations directly without a shell. `command` is a Link CLI subcommand, not an executable; pass it and each `args` entry as separate arguments to your trusted CLI entrypoint:
-
-```js
-import { execFile } from 'node:child_process';
-
-const { command, args } = result._next.pay_argv;
-// cliScript is the trusted path to the installed CLI's dist/cli.js.
-execFile(process.execPath, [cliScript, command, ...args], { shell: false });
-```
-
-For the standalone Windows executable, use `execFile(cliExecutable, [command, ...args], { shell: false })`. Avoid npm `.cmd` shims, which require a command shell. Never join, unquote, or re-split an argv array to construct a shell string: URLs, request bodies, and headers can contain merchant-controlled text.
-
-Outside Windows, `_next.pay_command` and `_next.poll_command` remain available with `_next.shell: "posix"`. These strings are quoted **only for POSIX-compatible shells**; pass them verbatim only to such a shell, regardless of where the output was generated. They are unsafe for `cmd.exe` and PowerShell and are omitted on Windows.
-
-Spend-request approval and automatic-resume polling similarly return `_next.argv`. UCP checkout creation returns `_next.argv` as a completion template: after approval, replace only the `<spend_request_id>` argument with the approved ID, preserve the original business argument, and invoke the CLI directly. Do not execute the template before replacement or edit its compatibility string. These flows retain `_next.command` with `_next.shell: "posix"` outside Windows and omit the string on Windows.
-
-Use `mpp decode` to validate a raw `WWW-Authenticate` header and extract the `network_id` needed for `shared_payment_token` spend requests:
-
-```bash
-link-cli mpp decode \
-  --challenge 'Payment id="ch_001", realm="merchant.example", method="stripe", intent="charge", request="..."'
-```
 
 ### UCP checkout (beta)
 

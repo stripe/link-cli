@@ -81,16 +81,9 @@ function normalizeRequest(options: MppRequest): NormalizedMppRequest {
   };
 }
 
-function getString(
-  value: unknown,
-  path: string,
-  required = true,
-): string | undefined {
+function getString(value: unknown, path: string): string {
   if (value == null) {
-    if (required) {
-      throw new Error(`Invalid stripe challenge request: ${path}: missing`);
-    }
-    return undefined;
+    throw new Error(`Invalid stripe challenge request: ${path}: missing`);
   }
   if (typeof value !== 'string') {
     throw new Error(
@@ -123,8 +116,8 @@ function parseStripeChallenge(
   }
 
   const request = challenge.request as Record<string, unknown>;
-  const amount = getString(request.amount, 'amount') as string;
-  const currency = getString(request.currency, 'currency') as string;
+  const amount = getString(request.amount, 'amount');
+  const currency = getString(request.currency, 'currency');
   const methodDetails = request.methodDetails;
   if (
     methodDetails != null &&
@@ -136,10 +129,7 @@ function parseStripeChallenge(
   }
   const details = methodDetails as Record<string, unknown> | undefined;
   // mppx signs only methodDetails.networkId, so decode accepts nothing else.
-  const networkId = getString(
-    details?.networkId,
-    'methodDetails.networkId',
-  ) as string;
+  const networkId = getString(details?.networkId, 'methodDetails.networkId');
 
   return {
     id: challenge.id,
