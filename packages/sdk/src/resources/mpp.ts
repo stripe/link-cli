@@ -242,10 +242,17 @@ export class MppResource implements IMppResource {
     }
 
     let spendRequest: SpendRequest;
+    let payment: PreparedPayment;
     try {
-      const [challenge] = getStripeChallenges(
-        getChallengeHeader(probe.response),
-      );
+      // Check the challenge mppx selected and will sign, not the first one offered.
+      if (
+        !probe.payment ||
+        !isSupportedStripeChallenge(probe.payment.challenge)
+      ) {
+        throw new Error('URL returned 402 but no supported MPP challenge');
+      }
+      payment = probe.payment;
+      const { challenge } = probe.payment;
       if (
         approvedChallenge &&
         !Challenge.isSamePayment(approvedChallenge, challenge)
@@ -285,7 +292,15 @@ export class MppResource implements IMppResource {
     sharedPaymentToken =
       spendRequest.shared_payment_token?.id ??
       (await this.retrieveSharedPaymentToken(options.spendRequestId));
-    return this.submitPayment(probe, approvedChallenge);
+    // mppx replays the probed request with the credential and never follows redirects.
+    const response = await payment.pay();
+    if (isRedirectResponse(response)) {
+      await response.body?.cancel();
+      throw new Error(
+        `Paid MPP request returned redirect ${response.status}; refusing to forward the payment credential`,
+      );
+    }
+    return this.readResult(response);
   }
 
   /** Checks terms, not challenge identity, so sellers can rotate challenge IDs between decode and pay. */
@@ -401,35 +416,6 @@ export class MppResource implements IMppResource {
       }
     }
     throw new Error('Failed to retrieve shared payment token');
-  }
-
-  private async submitPayment(
-    probe: MppProbeResult,
-    approvedChallenge: StripeChallenge | undefined,
-  ): Promise<MppPaymentResult> {
-    const { payment } = probe;
-    if (!payment) {
-      throw new Error('URL returned 402 but no supported MPP challenge');
-    }
-    // Sign only the challenge that was compared, even if mppx selects among
-    // several offered challenges differently from our resolver.
-    if (
-      approvedChallenge &&
-      !Challenge.isSamePayment(approvedChallenge, payment.challenge)
-    ) {
-      throw new Error(
-        'MPP challenge changed after approval; refusing to use the approved payment credential',
-      );
-    }
-    // mppx replays the probed request with the credential and never follows redirects.
-    const response = await payment.pay();
-    if (isRedirectResponse(response)) {
-      await response.body?.cancel();
-      throw new Error(
-        `Paid MPP request returned redirect ${response.status}; refusing to forward the payment credential`,
-      );
-    }
-    return this.readResult(response);
   }
 
   private async readResult(response: Response): Promise<MppPaymentResult> {
