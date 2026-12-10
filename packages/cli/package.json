@@ -8,6 +8,8 @@
   "files": [
     "dist",
     "!dist/sea",
+    "postinstall.mjs",
+    "skills",
     "README.md",
     "LICENSE"
   ],
@@ -24,7 +26,8 @@
   "scripts": {
     "build": "tsup",
     "build:sea": "tsup --config tsup.sea.config.ts",
-    "prepack": "cp ../../README.md ../../LICENSE .",
+    "postinstall": "node postinstall.mjs",
+    "prepack": "cp ../../README.md ../../LICENSE . && rm -rf skills && cp -R ../../skills .",
     "typecheck": "tsc",
     "test": "vitest run",
     "dev": "tsx src/cli.tsx"

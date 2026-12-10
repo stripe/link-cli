@@ -9,6 +9,8 @@ CLAUDE.local.md
 docs/*
 !docs/link-cli-skill.md
 packages/cli/README.md
+packages/cli/LICENSE
+packages/cli/skills/
 .claude/
 .codex/
 .venv/

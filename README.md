@@ -49,14 +49,15 @@ Agent and plugin integrations, including the MCP server, run the installed `link
 
 ### Use with agents
 
-Skills are installed manually and are not refreshed when you install or upgrade the CLI. Run this after each CLI install or upgrade to install the skills from that version's release commit (requires Git):
+Installing or upgrading the npm package automatically refreshes agent skills from the installed release, using the CLI's built-in installer. It does not download a separate skills installer or fetch skills from the repository. Set `LINK_CLI_SKIP_SKILL_INSTALL=1` to opt out; CI and source checkouts also skip this step.
+
+To install or refresh skills manually:
 
 ```bash
-commit=$(git ls-remote https://github.com/stripe/link-cli "refs/tags/@stripe/link-cli@$(link-cli --version)" | cut -f1)
-[ -n "$commit" ] && npx skills@1.9.0 add "stripe/link-cli@$commit" -g
+link-cli skills add
 ```
 
-If the release tag cannot be resolved, no skills are installed. Both npm and the skills installer may prompt for confirmation.
+If automatic skill installation fails, the error is shown and CLI installation continues. Run the command above to retry.
 
 By default when called from an agent (non-TTY), all commands use `toon` output — a compact, LLM-friendly text format. All commands accept `--format [format]` for structured output. Other formats: `json`, `yaml`, `md`, `jsonl`.
 
