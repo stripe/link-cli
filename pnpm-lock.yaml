@@ -75,9 +75,6 @@ importers:
       update-notifier:
         specifier: ^7.3.1
         version: 7.3.1
-      viem:
-        specifier: ^2.57.20
-        version: 2.58.6(mppx@0.22.0)(typescript@7.0.2)(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
