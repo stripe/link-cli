@@ -5388,12 +5388,21 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       currency: 'usd',
     };
 
+    // Wire shape from the stripe charge spec: network and payment method types sit under methodDetails.
+    const STRIPE_REQUEST = Buffer.from(
+      JSON.stringify({
+        amount: '1000',
+        currency: 'usd',
+        methodDetails: { networkId: 'net_001', paymentMethodTypes: ['card'] },
+      }),
+    ).toString('base64');
+
     const WWW_AUTHENTICATE_STRIPE = [
       'Payment id="ch_001",',
       'realm="127.0.0.1",',
       'method="stripe",',
       'intent="charge",',
-      `request="${Buffer.from(JSON.stringify({ networkId: 'net_001', amount: '1000', currency: 'usd', decimals: 2, paymentMethodTypes: ['card'] })).toString('base64')}",`,
+      `request="${STRIPE_REQUEST}",`,
       'expires="2099-01-01T00:00:00Z"',
     ].join(' ');
 
@@ -5407,7 +5416,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       'realm="127.0.0.1",',
       'method="stripe",',
       'intent="charge",',
-      `request="${Buffer.from(JSON.stringify({ networkId: 'net_001', amount: '1000', currency: 'usd', decimals: 2, paymentMethodTypes: ['card'] })).toString('base64')}",`,
+      `request="${STRIPE_REQUEST}",`,
       'expires="2099-01-01T00:00:00Z"',
     ].join(' ');
 
@@ -5416,7 +5425,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       'realm="127.0.0.1",',
       'method="stripe",',
       'intent="session",',
-      `request="${Buffer.from(JSON.stringify({ networkId: 'net_001', amount: '1000', currency: 'usd', decimals: 2, paymentMethodTypes: ['card'] })).toString('base64')}",`,
+      `request="${STRIPE_REQUEST}",`,
       'expires="2099-01-01T00:00:00Z"',
     ].join(' ');
 
@@ -5991,11 +6000,9 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       'Payment id="ch_001", realm="merchant.example", method="stripe", intent="charge",',
       `request="${Buffer.from(
         JSON.stringify({
-          networkId: 'net_001',
           amount: '1000',
           currency: 'usd',
-          decimals: 2,
-          paymentMethodTypes: ['card'],
+          methodDetails: { networkId: 'net_001', paymentMethodTypes: ['card'] },
         }),
       ).toString('base64')}"`,
     ].join(' ');
@@ -6019,7 +6026,9 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       expect(parsed.method).toBe('stripe');
       expect(parsed.intent).toBe('charge');
       expect(parsed.network_id).toBe('net_001');
-      expect(parsed.request_json.networkId).toBe('net_001');
+      expect(parsed.request_json).toMatchObject({
+        methodDetails: { networkId: 'net_001' },
+      });
     });
 
     it('fails when the stripe challenge payload is invalid', async () => {
@@ -6032,8 +6041,8 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           JSON.stringify({
             amount: '1000',
             currency: 'usd',
-            decimals: 2,
-            paymentMethodTypes: ['card'],
+            networkId: 'net_001',
+            methodDetails: { paymentMethodTypes: ['card'] },
           }),
         ).toString('base64')}"`,
       ].join(' ');
@@ -6048,7 +6057,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
 
       expect(result.exitCode).toBe(1);
       const output = result.stdout + result.stderr;
-      expect(output).toMatch(/networkId/i);
+      expect(output).toMatch(/methodDetails\.networkId: missing/);
     });
   });
 

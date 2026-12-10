@@ -43,9 +43,7 @@ it('rejects the challenge mppx selected when its order metadata differs', async 
   const request = {
     amount: '1000',
     currency: 'usd',
-    decimals: 2,
-    methodDetails: { networkId: 'net_001' },
-    paymentMethodTypes: ['card'],
+    methodDetails: { networkId: 'net_001', paymentMethodTypes: ['card'] },
   };
   const approved = Challenge.serialize({
     id: 'ch_approved',

@@ -135,14 +135,11 @@ function parseStripeChallenge(
     );
   }
   const details = methodDetails as Record<string, unknown> | undefined;
-  const networkId =
-    getString(details?.networkId, 'methodDetails.networkId', false) ??
-    getString(request.networkId, 'networkId', false);
-  if (!networkId) {
-    throw new Error(
-      'Invalid stripe challenge request: methodDetails.networkId: missing',
-    );
-  }
+  // mppx signs only methodDetails.networkId, so decode accepts nothing else.
+  const networkId = getString(
+    details?.networkId,
+    'methodDetails.networkId',
+  ) as string;
 
   return {
     id: challenge.id,
