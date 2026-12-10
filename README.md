@@ -845,8 +845,8 @@ Catalog search requires a free-text query. Use `--id` for an exact SKU filter al
 Review the returned `messages`, `totals`, and fulfillment choices. Update the checkout as needed.
 
 ```bash
-link-cli ucp checkout retrieve --id <checkout_id> --business <business> --format json
-link-cli ucp checkout update --id <checkout_id> --business <business> \
+link-cli ucp checkout retrieve <checkout_id> --business <business> --format json
+link-cli ucp checkout update <checkout_id> --business <business> \
   --buyer 'email:jane@example.com' \
   --fulfillment '<entire fulfillment JSON object>' --format json
 ```
