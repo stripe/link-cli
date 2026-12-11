@@ -25,6 +25,10 @@ import { buildMcpCommand } from './utils/package-runner';
 import { stripRemovedFlag } from './utils/removed-flags';
 import { ResourceFactory } from './utils/resource-factory';
 import {
+  clearSkillInstallFailure,
+  reportSkillInstallFailure,
+} from './utils/skill-install-status';
+import {
   createAgentUpdateInfoProvider,
   createInteractiveUpdateInfoProvider,
   renderInteractiveUpdateNotice,
@@ -263,6 +267,15 @@ cli.command(
 );
 cli.command(createServeCli(cli));
 
-cli.serve();
+const args = process.argv.slice(2);
+// Only the canonical recovery command confirms a global install; help, schema,
+// and local-only requests can return successfully without refreshing those skills.
+const installsGlobalSkills =
+  args.length === 2 && args[0] === 'skills' && args[1] === 'add';
+
+if (!installsGlobalSkills) reportSkillInstallFailure();
+await cli.serve();
+
+if (installsGlobalSkills) clearSkillInstallFailure();
 
 export default cli;
