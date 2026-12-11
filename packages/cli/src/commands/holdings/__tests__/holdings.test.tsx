@@ -189,6 +189,20 @@ describe('holdings list component', () => {
     });
   });
 
+  it('formats total market value in a two decimal currency like IDR', async () => {
+    const { lastFrame } = renderPage(
+      [{ ...holding, total_market_value: { idr: 1000050 } }],
+      200,
+    );
+    await vi.waitFor(() => {
+      const row =
+        (lastFrame() ?? '')
+          .split('\n')
+          .find((line) => line.includes('fchold_1')) ?? '';
+      expect(row).toContain('IDR\u00a010,000.50');
+    });
+  });
+
   it('omits an empty Details column and uses a dash for an unidentified security', async () => {
     const { lastFrame } = renderPage([
       { ...holding, type: '', position_type: '' },

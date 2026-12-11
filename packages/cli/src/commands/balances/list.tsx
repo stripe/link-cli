@@ -9,7 +9,7 @@ import Spinner from 'ink-spinner';
 import type React from 'react';
 import { useCallback } from 'react';
 import { useAsyncAction } from '../../hooks/use-async-action';
-import { formatAmount } from '../../utils/format-amount';
+import { formatLinkAmount } from '../../utils/format-amount';
 
 interface BalancesListProps {
   resource: IBalancesResource;
@@ -62,7 +62,7 @@ function nameWidth(balances: Balance[]): number {
 function investmentLines(balance: Balance): string[] {
   if (balance.type !== 'investment') return [];
   const lines = [
-    `Portfolio value: ${formatAmount(balance.current, balance.currency)}`,
+    `Portfolio value: ${formatLinkAmount(balance.current, balance.currency)}`,
   ];
   for (const [label, amounts] of [
     [
@@ -76,7 +76,7 @@ function investmentLines(balance: Balance): string[] {
       amounts === null
         ? 'unknown'
         : Object.entries(amounts)
-            .map(([currency, amount]) => formatAmount(amount, currency))
+            .map(([currency, amount]) => formatLinkAmount(amount, currency))
             .join(', ');
     lines.push(`${label}: ${value || 'unknown'}`);
   }
@@ -149,7 +149,7 @@ export const BalancesList: React.FC<BalancesListProps> = ({
       balance.source_id ?? '-',
       balance.type ?? '-',
       balance.current != null
-        ? formatAmount(balance.current, balance.currency)
+        ? formatLinkAmount(balance.current, balance.currency)
         : '-',
       balance.currency ?? '-',
     ];
