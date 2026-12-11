@@ -1,5 +1,27 @@
 # @stripe/link-cli
 
+## 1.8.0
+
+### Minor Changes
+
+- e3d5325: Add investment data support to financial insights in the CLI and TypeScript SDK.
+  
+  - Add SDK resources for holdings and tax lots, source category filtering, investment balances, transaction details, and structured permission errors.
+  - Show investment categories, balances, and transaction details in existing CLI views.
+  - Add CLI `holdings list` and `tax-lots list` commands with explicit pagination and permission upgrade guidance. Tax lots also support purchase-date filters.
+- f31bc3c: Add experimental spend request buffers for tips and price changes.
+  
+  - Add `--buffer-amount` to `spend-request create` and `spend-request update`, and show the buffer in interactive output.
+  - Add `buffer_amount` to create and update params, and `buffer_amount` and `buffer_source` to spend request responses, in the TypeScript, Go, and Python SDKs.
+  - The API accepts `buffer_amount` only when it is enabled for the account.
+
+### Patch Changes
+
+- c3dc3de: Use mppx's `Challenge.isSamePayment`, `stripe.charge({ spt })` and `requireHttps` for MPP payments instead of local copies.
+  
+  `mpp decode` reads the network only from `methodDetails.networkId`, the field mppx signs, so it no longer accepts challenges that `mpp pay` rejects.
+- 1e2d0da: Clarify that UCP checkout retrieve and update accept positional checkout IDs as well as `--id`. Update the README examples to use positional IDs consistently.
+
 ## 1.7.1
 
 ### Patch Changes
