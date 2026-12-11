@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "mppx": "0.22.0",
+    "mppx": "0.22.5",
     "zod": "^4.5.4"
   },
   "devDependencies": {

@@ -13,7 +13,9 @@ import { decodeStripeChallenge } from './decode';
 import { DecodeChallengeView } from './decode-view';
 import {
   buildHeaders,
+  buildMppSpendRequestParams,
   MppPay,
+  MppPayInputError,
   type PayResult,
   runMppPayWithSpendRequest,
 } from './pay';
@@ -100,48 +102,18 @@ export function createMppCli(
         return;
       }
 
-      // Full flow in agent mode: yield approval URL mid-flow so the agent
-      // can present it to the user while we poll for approval inline.
-      const requestHeaders = buildHeaders(data, headers);
-
+      // Full flow in agent mode: create the spend request, then hand the
+      // agent _next continuations to poll for approval and pay.
       const probe = await mpp.decode({
         url,
         method,
         body: data,
-        headers: requestHeaders,
+        headers: buildHeaders(data, headers),
       });
 
       if (!probe.payment_required) {
         yield sanitizeDeep(probe.response);
         return;
-      }
-
-      const decoded = probe.challenges[0];
-      const networkId = decoded.network_id;
-      const challengeAmount = decoded.request_json.amount
-        ? Number(decoded.request_json.amount)
-        : undefined;
-      const challengeCurrency =
-        (decoded.request_json.currency as string) ?? 'usd';
-      const amount = opts.amount ?? challengeAmount;
-
-      if (
-        opts.amount !== undefined &&
-        challengeAmount !== undefined &&
-        opts.amount !== challengeAmount
-      ) {
-        return c.error({
-          code: 'INVALID_INPUT',
-          message: `--amount must match the MPP challenge amount (${challengeAmount})`,
-        });
-      }
-
-      if (!amount) {
-        return c.error({
-          code: 'INVALID_INPUT',
-          message:
-            'Could not determine amount from 402 challenge. Pass --amount explicitly.',
-        });
       }
 
       if (!opts.context) {
@@ -152,32 +124,23 @@ export function createMppCli(
         });
       }
 
-      let pmId = opts.paymentMethodId;
-      if (!pmId) {
-        const pmResource = paymentMethodsFactory();
-        const methods = await pmResource.list();
-        if (!methods.length) {
-          return c.error({
-            code: 'NO_PAYMENT_METHOD',
-            message:
-              'No payment methods found. Add one with `link-cli payment-methods add`.',
-          });
+      let createParams: Awaited<ReturnType<typeof buildMppSpendRequestParams>>;
+      try {
+        createParams = await buildMppSpendRequestParams(probe.challenges[0], {
+          context: opts.context,
+          amountOverride: opts.amount,
+          paymentMethodId: opts.paymentMethodId,
+          test: opts.test,
+          approve: opts.approve,
+          useApprovalPolicy: opts.useApprovalPolicy,
+          paymentMethodsFactory,
+        });
+      } catch (err) {
+        if (err instanceof MppPayInputError) {
+          return c.error({ code: err.code, message: err.message });
         }
-        pmId = methods[0].id;
+        throw err;
       }
-
-      const createParams = {
-        payment_details: pmId,
-        credential_type: 'shared_payment_token' as const,
-        network_id: networkId,
-        amount,
-        currency: challengeCurrency,
-        context: opts.context,
-        request_approval: true,
-        test: opts.test || undefined,
-        approve: opts.approve || opts.useApprovalPolicy || undefined,
-        use_approval_policy: opts.useApprovalPolicy || undefined,
-      };
       const spendRequest = await repository.create(createParams);
 
       // Continue from the request that actually returned the challenge. Redirects

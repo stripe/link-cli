@@ -38,7 +38,7 @@ export const payOptions = z.object({
     .positive()
     .optional()
     .describe(
-      'Amount in cents (derived from 402 challenge if omitted; required if challenge has no amount)',
+      'Expected amount in cents; must match the 402 challenge amount (derived from the challenge if omitted)',
     ),
   paymentMethodId: z
     .string()

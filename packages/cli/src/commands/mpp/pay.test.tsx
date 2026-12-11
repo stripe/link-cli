@@ -6,7 +6,13 @@ import type {
 import { render } from 'ink-testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildUserAgent } from '../../utils/user-agent';
-import { buildHeaders, MppPay, runMppPayFullFlow } from './pay';
+import {
+  buildHeaders,
+  buildMppSpendRequestParams,
+  MppPay,
+  MppPayInputError,
+  runMppPayFullFlow,
+} from './pay';
 
 const WWW_AUTHENTICATE = 'Payment id="ch_001", realm="merchant.example"';
 
@@ -63,6 +69,52 @@ describe('buildHeaders', () => {
     expect(
       buildHeaders(undefined, ['user-agent: custom-agent']).get('user-agent'),
     ).toBe('custom-agent');
+  });
+});
+
+describe('buildMppSpendRequestParams', () => {
+  const challenge = DECODED.payment_required ? DECODED.challenges[0] : never();
+  const base = {
+    context: 'context',
+    amountOverride: undefined,
+    paymentMethodId: 'pd_test_123',
+    test: false,
+    approve: false,
+    paymentMethodsFactory: vi.fn(),
+  };
+
+  it('takes amount, currency and network from the challenge', async () => {
+    await expect(
+      buildMppSpendRequestParams(challenge, base),
+    ).resolves.toMatchObject({
+      amount: 1000,
+      currency: 'usd',
+      network_id: 'net_001',
+      payment_details: 'pd_test_123',
+    });
+  });
+
+  it.each(['0', '-5', '10.5', 'abc'])(
+    'rejects a challenge amount of %s',
+    async (amount) => {
+      await expect(
+        buildMppSpendRequestParams(
+          { ...challenge, request_json: { amount, currency: 'usd' } },
+          base,
+        ),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    },
+  );
+
+  it('reports a missing payment method as NO_PAYMENT_METHOD', async () => {
+    const error = await buildMppSpendRequestParams(challenge, {
+      ...base,
+      paymentMethodId: undefined,
+      paymentMethodsFactory: () =>
+        ({ list: vi.fn().mockResolvedValue([]) }) as never,
+    }).catch((err) => err);
+    expect(error).toBeInstanceOf(MppPayInputError);
+    expect(error.code).toBe('NO_PAYMENT_METHOD');
   });
 });
 
@@ -190,4 +242,8 @@ function runFullFlow(
     repository,
     paymentMethodsFactory: vi.fn(),
   });
+}
+
+function never(): never {
+  throw new Error('unreachable');
 }
