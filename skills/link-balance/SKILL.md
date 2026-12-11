@@ -27,6 +27,8 @@ user-invocable: true
 
 Link balance is a payment method that lets users hold money in their Link account. It can be used like any other payment method in link-cli, but it can also be used to make purchases without requesting approval.
 
+Before you talk to the user about Link or a purchase, load the `talk-to-users-about-link` skill. It covers what to call Link, which terms to use with users, and what to tell them after every purchase.
+
 In order to spend without approvals, the user must set up two things in Link: a balance and an approval policy.
 
 1. **Link balance:** The user must onboard to Link balance and fund their account.
