@@ -47,7 +47,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: ^5.0.4
-        version: 5.0.4(@types/node@26.6.5)(vite@8.2.0(@types/node@26.6.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.0.4(@types/node@26.6.5)(vite@8.2.0(@types/node@26.6.5)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/cli:
     dependencies:
@@ -75,6 +75,9 @@ importers:
       update-notifier:
         specifier: ^7.3.1
         version: 7.3.1
+      viem:
+        specifier: ^2.57.20
+        version: 2.58.6(mppx@0.22.5)(typescript@7.0.2)(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -101,8 +104,8 @@ importers:
         specifier: ^4.0.0
         version: 4.0.0(@types/react@19.3.0)
       mppx:
-        specifier: 0.22.0
-        version: 0.22.0(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6)
+        specifier: 0.22.5
+        version: 0.22.5(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6)
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(postcss@8.5.29)(tsx@4.23.15)(typescript@7.0.2)(yaml@2.9.1)
@@ -114,7 +117,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: ^5.0.4
-        version: 5.0.4(@types/node@26.6.5)(vite@8.2.0(@types/node@26.6.5)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.0.4(@types/node@26.6.5)(vite@8.2.0(@types/node@26.6.5)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/integrations/better-auth:
     dependencies:
@@ -321,8 +324,8 @@ importers:
         specifier: ^26.6.5
         version: 26.6.5
       mppx:
-        specifier: 0.22.0
-        version: 0.22.0(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6)
+        specifier: 0.22.5
+        version: 0.22.5(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6)
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(postcss@8.5.29)(tsx@4.23.15)(typescript@7.0.2)(yaml@2.9.1)
@@ -338,8 +341,8 @@ importers:
   packages/validate:
     dependencies:
       mppx:
-        specifier: 0.22.0
-        version: 0.22.0(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6)
+        specifier: 0.22.5
+        version: 0.22.5(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6)
       zod:
         specifier: ^4.5.4
         version: 4.6.7
@@ -3781,8 +3784,8 @@ packages:
   mlly@1.8.2:
     resolution: {integrity: sha512-d+ObxMQFmbt10sretNDytwt85VrbkhhUA/JBGm1MPaWJ65Cl4wOgLaB1NYvJSZ0Ef03MMEU/0xpPMXUIQ29UfA==}
 
-  mppx@0.22.0:
-    resolution: {integrity: sha512-p48fsXOyouGb5M+ndkWZyL2Os/V140TNrmalgAI9a/qgo1L/px61A2MqbxdCjbua9SyoL4JU7UVfvIHZrs8q2g==}
+  mppx@0.22.5:
+    resolution: {integrity: sha512-2HlkaoHFE6dSTAOBEeaz9YGPtUM7amUz8/JApQYuVIxoOuLVcxBEEyYYLb9YbJ3N5Osm2xo5DVLoGnOWJR8wtQ==}
     hasBin: true
     peerDependencies:
       '@modelcontextprotocol/sdk': '>=1.25.0'
@@ -8235,11 +8238,11 @@ snapshots:
       pkg-types: 1.3.1
       ufo: 1.6.4
 
-  mppx@0.22.0(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6):
+  mppx@0.22.5(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6):
     dependencies:
       ox: 0.14.65(typescript@7.0.2)(zod@4.6.7)
       structured-headers: 2.1.0
-      viem: 2.58.6(mppx@0.22.0)(typescript@7.0.2)(zod@4.6.7)
+      viem: 2.58.6(mppx@0.22.5)(typescript@7.0.2)(zod@4.6.7)
       zod: 4.6.7
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7)
@@ -9355,7 +9358,7 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  viem@2.58.6(mppx@0.22.0)(typescript@7.0.2)(zod@4.6.7):
+  viem@2.58.6(mppx@0.22.5)(typescript@7.0.2)(zod@4.6.7):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
@@ -9366,7 +9369,7 @@ snapshots:
       ox: 0.14.67(typescript@7.0.2)(zod@4.6.7)
       ws: 8.21.0
     optionalDependencies:
-      mppx: 0.22.0(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6)
+      mppx: 0.22.5(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.7))(express@5.2.1)(hono@4.13.13)(next@16.3.8(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@7.0.2)(viem@2.58.6)
       typescript: 7.0.2
     transitivePeerDependencies:
       - bufferutil
