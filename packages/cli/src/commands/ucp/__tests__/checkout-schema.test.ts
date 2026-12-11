@@ -213,19 +213,21 @@ describe('UCP checkout schema', () => {
     expect(output).toEqual({ ...checkout, status: 'canceled' });
   });
 
-  it('retrieves before payment with --id and business', async () => {
-    const { repository } = await run([
-      'retrieve',
-      '--id',
-      'checkout_1',
-      '--business',
-      'np_1',
-    ]);
-    expect(repository.retrieveCheckout).toHaveBeenCalledExactlyOnceWith(
-      'checkout_1',
-      { business: 'np_1' },
-    );
-  });
+  it.each([['checkout_1'], ['--id', 'checkout_1']])(
+    'retrieves before payment using ID arguments %j',
+    async (...idArgs) => {
+      const { repository } = await run([
+        'retrieve',
+        ...idArgs,
+        '--business',
+        'np_1',
+      ]);
+      expect(repository.retrieveCheckout).toHaveBeenCalledExactlyOnceWith(
+        'checkout_1',
+        { business: 'np_1' },
+      );
+    },
+  );
 
   it.each([
     ['--line-item', 'id:sku_1,quantity:0'],
