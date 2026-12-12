@@ -216,7 +216,7 @@ importers:
     dependencies:
       '@openrouter/ai-sdk-provider':
         specifier: 3.1.0
-        version: 3.1.0(ai@7.0.140(zod@4.6.5))(zod@4.6.5)
+        version: 3.1.0(ai@7.0.140(zod@4.6.6))(zod@4.6.6)
       '@stripe/link-integrations-better-auth':
         specifier: workspace:*
         version: link:../../better-auth
@@ -225,16 +225,16 @@ importers:
         version: link:..
       ai:
         specifier: ^7.0.137
-        version: 7.0.140(zod@4.6.5)
+        version: 7.0.140(zod@4.6.6)
       better-auth:
         specifier: 1.7.16
         version: 1.7.16(next@16.3.8(@types/node@26.6.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@26.6.4)(vite@8.2.0(@types/node@26.6.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
       eve:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(ai@7.0.140(zod@4.6.5))(chat@4.43.0(ai@7.0.140(zod@4.6.5))(zod@4.6.5))(next@16.3.8(@types/node@26.6.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)(vite@8.2.0(@types/node@26.6.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+        version: 1.0.0-rc.5(ai@7.0.140(zod@4.6.6))(chat@4.43.0(ai@7.0.140(zod@4.6.6))(zod@4.6.6))(next@16.3.8(@types/node@26.6.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)(vite@8.2.0(@types/node@26.6.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
       zod:
-        specifier: 4.6.5
-        version: 4.6.5
+        specifier: 4.6.6
+        version: 4.6.6
     devDependencies:
       '@types/node':
         specifier: ^26.6.4
@@ -4988,8 +4988,8 @@ packages:
     peerDependencies:
       zod: ^3.25.28 || ^4
 
-  zod@4.6.5:
-    resolution: {integrity: sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==}
+  zod@4.6.6:
+    resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
@@ -5014,12 +5014,12 @@ snapshots:
 
   '@adraffy/ens-normalize@1.11.1': {}
 
-  '@ai-sdk/gateway@4.0.113(zod@4.6.5)':
+  '@ai-sdk/gateway@4.0.113(zod@4.6.6)':
     dependencies:
       '@ai-sdk/provider': 4.0.27
-      '@ai-sdk/provider-utils': 5.0.59(zod@4.6.5)
+      '@ai-sdk/provider-utils': 5.0.59(zod@4.6.6)
       '@vercel/oidc': 3.2.0
-      zod: 4.6.5
+      zod: 4.6.6
 
   '@ai-sdk/gateway@4.0.113(zod@4.6.7)':
     dependencies:
@@ -5043,14 +5043,14 @@ snapshots:
       eventsource-parser: 3.1.1
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.59(zod@4.6.5)':
+  '@ai-sdk/provider-utils@5.0.59(zod@4.6.6)':
     dependencies:
       '@ai-sdk/provider': 4.0.27
       '@standard-schema/spec': 1.1.0
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.1
       undici: 7.30.0
-      zod: 4.6.5
+      zod: 4.6.6
 
   '@ai-sdk/provider-utils@5.0.59(zod@4.6.7)':
     dependencies:
@@ -6064,10 +6064,10 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
 
-  '@openrouter/ai-sdk-provider@3.1.0(ai@7.0.140(zod@4.6.5))(zod@4.6.5)':
+  '@openrouter/ai-sdk-provider@3.1.0(ai@7.0.140(zod@4.6.6))(zod@4.6.6)':
     dependencies:
-      ai: 7.0.140(zod@4.6.5)
-      zod: 4.6.5
+      ai: 7.0.140(zod@4.6.6)
+      zod: 4.6.6
 
   '@optimize-lodash/rollup-plugin@5.1.0(rollup@4.64.0)':
     dependencies:
@@ -6546,12 +6546,12 @@ snapshots:
 
   acorn@8.19.0: {}
 
-  ai@7.0.140(zod@4.6.5):
+  ai@7.0.140(zod@4.6.6):
     dependencies:
-      '@ai-sdk/gateway': 4.0.113(zod@4.6.5)
+      '@ai-sdk/gateway': 4.0.113(zod@4.6.6)
       '@ai-sdk/provider': 4.0.27
-      '@ai-sdk/provider-utils': 5.0.59(zod@4.6.5)
-      zod: 4.6.5
+      '@ai-sdk/provider-utils': 5.0.59(zod@4.6.6)
+      zod: 4.6.6
 
   ai@7.0.140(zod@4.6.7):
     dependencies:
@@ -6874,7 +6874,7 @@ snapshots:
 
   character-entities@2.0.2: {}
 
-  chat@4.43.0(ai@7.0.140(zod@4.6.5))(zod@4.6.5):
+  chat@4.43.0(ai@7.0.140(zod@4.6.6))(zod@4.6.6):
     dependencies:
       '@chat-adapter/catalog': 4.43.0
       '@workflow/serde': 4.1.0-beta.2
@@ -6885,8 +6885,8 @@ snapshots:
       remend: 1.4.0
       unified: 11.0.5
     optionalDependencies:
-      ai: 7.0.140(zod@4.6.5)
-      zod: 4.6.5
+      ai: 7.0.140(zod@4.6.6)
+      zod: 4.6.6
     transitivePeerDependencies:
       - supports-color
     optional: true
@@ -7237,14 +7237,14 @@ snapshots:
   etag@1.8.1:
     optional: true
 
-  eve@1.0.0-rc.5(ai@7.0.140(zod@4.6.5))(chat@4.43.0(ai@7.0.140(zod@4.6.5))(zod@4.6.5))(next@16.3.8(@types/node@26.6.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)(vite@8.2.0(@types/node@26.6.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)):
+  eve@1.0.0-rc.5(ai@7.0.140(zod@4.6.6))(chat@4.43.0(ai@7.0.140(zod@4.6.6))(zod@4.6.6))(next@16.3.8(@types/node@26.6.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)(vite@8.2.0(@types/node@26.6.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
-      ai: 7.0.140(zod@4.6.5)
+      ai: 7.0.140(zod@4.6.6)
       nitro: 3.0.261103-rc
       rolldown: 1.2.16
       undici: 8.12.3
     optionalDependencies:
-      chat: 4.43.0(ai@7.0.140(zod@4.6.5))(zod@4.6.5)
+      chat: 4.43.0(ai@7.0.140(zod@4.6.6))(zod@4.6.6)
       next: 16.3.8(@types/node@26.6.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
       vite: 8.2.0(@types/node@26.6.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -9604,7 +9604,7 @@ snapshots:
       zod: 4.6.7
     optional: true
 
-  zod@4.6.5: {}
+  zod@4.6.6: {}
 
   zod@4.6.7: {}
 
