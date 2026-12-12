@@ -25,6 +25,12 @@ const checkout: UcpCheckout = {
   totals: [{ type: 'total', amount: 5500 }],
   custom_metadata: { preserved: true },
 };
+const pending: UcpCheckout = {
+  ...checkout,
+  status: 'requires_escalation',
+  messages: [{ code: 'requires_3ds', content: 'Bank authentication required' }],
+};
+const pendingWithoutLink = { ...pending, continue_url: null };
 const catalog = {
   data: [{ sku: 'sku_1', custom_metadata: { preserved: true } }],
 };
@@ -76,7 +82,7 @@ const cases = [
       'lsrq_1',
     ],
     component: CheckoutComplete,
-    result: checkout,
+    result: pending,
   },
   {
     name: 'checkout cancel',
@@ -88,7 +94,7 @@ const cases = [
     name: 'checkout retrieve',
     args: ['checkout', 'retrieve', '--id', 'checkout_1', '--business', 'np_1'],
     component: CheckoutRetrieve,
-    result: checkout,
+    result: pendingWithoutLink,
   },
 ];
 
@@ -101,16 +107,19 @@ function setTty(tty: boolean) {
   });
 }
 
-async function run(args: string[]) {
+async function run(
+  args: string[],
+  retrieved: UcpCheckout = pendingWithoutLink,
+) {
   const repository: IUcpResource = {
     searchCatalog: vi.fn().mockResolvedValue(catalog),
     createCheckout: vi.fn().mockResolvedValue(checkout),
     updateCheckout: vi.fn().mockResolvedValue(checkout),
-    completeCheckout: vi.fn().mockResolvedValue(checkout),
+    completeCheckout: vi.fn().mockResolvedValue(pending),
     cancelCheckout: vi
       .fn()
       .mockResolvedValue({ ...checkout, status: 'canceled' }),
-    retrieveCheckout: vi.fn().mockResolvedValue(checkout),
+    retrieveCheckout: vi.fn().mockResolvedValue(retrieved),
   };
   let output = '';
   const exit = vi.fn();
@@ -159,8 +168,34 @@ describe.each(cases)('$name output', ({ args, component, result }) => {
 
   it('keeps structured output when stdout is piped', async () => {
     setTty(false);
-    const { output } = await run(args);
+    const { output, repository } = await run(args);
     expect(renderInteractive).not.toHaveBeenCalled();
     expect(output).toContain('preserved: true');
+    if (component === CheckoutComplete) {
+      expect(repository.completeCheckout).toHaveBeenCalledOnce();
+      expect(repository.retrieveCheckout).not.toHaveBeenCalled();
+      expect(output).toContain('Retrieve this checkout once');
+      expect(output).toContain(
+        'ucp checkout retrieve checkout_1 --business np_1',
+      );
+      expect(output).toContain('_next:');
+    } else if (component === CheckoutRetrieve) {
+      expect(repository.retrieveCheckout).toHaveBeenCalledOnce();
+      expect(repository.completeCheckout).not.toHaveBeenCalled();
+      expect(output).toContain('The order is not confirmed.');
+      expect(output).not.toContain('_next:');
+      expect(output).not.toContain('ucp checkout retrieve');
+    }
   });
+});
+
+it('hands a link returned by Retrieve to the buyer before suggesting another retrieval', async () => {
+  setTty(false);
+  const { output } = await run(
+    ['checkout', 'retrieve', 'checkout_1', '--business', 'np_1'],
+    { ...pending, continue_url: 'https://bank.example/verify?token=example' },
+  );
+  expect(output).toContain('Wait for the buyer');
+  expect(output).toContain('ucp checkout retrieve checkout_1 --business np_1');
+  expect(output.slice(output.indexOf('_next:'))).not.toContain('https://');
 });
