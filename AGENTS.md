@@ -1,3 +1,7 @@
+# AGENTS.md
+
+Project guidance for all coding agents lives in [CLAUDE.md](CLAUDE.md). Packages with their own rules have a scoped `AGENTS.md` (such as `packages/agent-identity/AGENTS.md`).
+
 <!-- BEGIN:turborepo-agent-rules -->
 
 # This is NOT the Turborepo you know
