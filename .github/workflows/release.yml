@@ -118,19 +118,6 @@ jobs:
           cli_published="$(jq -r 'any(.[]; .name == "@stripe/link-cli")' <<<"$PUBLISHED_PACKAGES")"
           echo "value=$cli_published" >> "$GITHUB_OUTPUT"
 
-      - name: Upload built CLI to GitHub Release
-        if: steps.cli_published.outputs.value == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STEPS_CHANGESETS_OUTPUTS_PUBLISHEDPACKAGES: ${{ steps.changesets.outputs.published-packages }}
-        run: |
-          TAG=$(printf '%s' "$STEPS_CHANGESETS_OUTPUTS_PUBLISHEDPACKAGES" \
-            | jq -r '.[] | select(.name == "@stripe/link-cli") | "@stripe/link-cli@" + .version')
-          if [ -n "$TAG" ]; then
-            sha256sum packages/cli/dist/cli.js > packages/cli/dist/cli.js.sha256
-            gh release upload "$TAG" packages/cli/dist/cli.js packages/cli/dist/cli.js.sha256 --clobber
-          fi
-
       # GitHub marks the newest release as Latest, so SDK and Eve releases
       # would otherwise break /releases/latest/download/<cli-asset> URLs.
       - name: Keep the CLI release marked as Latest

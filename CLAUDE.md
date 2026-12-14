@@ -12,7 +12,8 @@ Link CLI — lets agents get secure, one-time-use payment credentials from a Lin
 - **`@stripe/link-integrations-better-auth`** (`packages/integrations/better-auth`): Generic OAuth wrapper for Link sign-in and connecting wallets. Link's stable `/userinfo.id` identifies the provider account, using the SDK's `UserInfo` type through a development dependency. The `/client` export provides `linkClient()`: `link.connect()` wraps native `linkSocial`, while `link.disconnect()` checks an authoritative fresh session, ownership, provider, and last-account policy before revoking the stored refresh token and deleting the account. Revocation failures retain the account and credentials. Better Auth owns OAuth state, token storage, and refresh; wallet API calls remain in the SDK.
 - **`@stripe/link-integrations-eve`** (`packages/integrations/eve`): Native Eve extension built with `eve extension build`. Static tool files wrap `@stripe/link-sdk/tools` and accept exactly one of `accessToken` or an Eve `auth` provider. OAuth tools use `ctx.getToken` and map Link 401s to `ctx.requireAuth`. The consuming application owns its OAuth provider, including token exchange, storage, refresh, and callback routing; this package supplies no OAuth client or storage abstraction. Static-token mode does not refresh. Interactive OAuth requires an authenticated Eve user. `create_spend_request` defaults to Eve approval via `always()`, which consumers can override; `request_approval: false` defers Link approval for a draft and does not authorize spending. Its `extension/skills/create-payment-credential/SKILL.md` and `extension/skills/financial-insights/SKILL.md` adapt the root skills to native tool calls and Eve auth; maintain these copies alongside shared wallet behavior and tool changes. Workspace development and CI require Node 24+.
 - **`@stripe/agent-identity`** (`packages/agent-identity`): Service-side verification of Link bearer attestations and selectively disclosed identity presentations. Independent of the wallet client, using Node built-ins and `jose`, with ESM/CommonJS exports and a `/testing` entry point. Consumers require Node 22+; workspace development uses Node 24+. Uses tsup, TypeScript, and Vitest. Run `pnpm build`, `pnpm typecheck`, and `pnpm test` from `packages/agent-identity`; follow its README for package, documentation, and HTTP example checks. Guides live in READMEs; runnable examples use `example/`. Read its scoped `AGENTS.md` before changing verification behavior.
-- **`@stripe/link-cli`** (`packages/cli`): Commander.js + Ink/React CLI that consumes `@stripe/link-sdk`. Entry: `src/cli.tsx`.
+- **`@stripe/link-integrations-mastra`** (`packages/integrations/mastra`): Mastra tools backed by `@stripe/link-sdk/tools`. Requires Node 24+ and `@mastra/core` 1.74+ as a peer dependency.
+- **`@stripe/link-cli`** (`packages/cli`): incur + Ink/React CLI that consumes `@stripe/link-sdk`. Entry: `src/cli.tsx`.
 - **`@stripe/link-validate`** (`packages/validate`): Developer tooling for buyer-side payment validation. Run from the repo with `pnpm validate`; it is not part of the published CLI or MCP surface.
 
 ## Commands
@@ -255,10 +256,10 @@ Available in `--help` and `--llms`, but the command sets `mcp: false` so MCP cli
 
 - **ESM everywhere** — `"type": "module"` in all package.json files
 - **Biome** — 2-space indent, single quotes, organized imports
-- **tsup** — ESM output; Node 20 target for the SDK and Node 18 target for the CLI
+- **tsup** — ESM output; Node 20 target for the SDK and Node 22 target for the CLI
 - **Vitest** — test files in `__tests__/` directories adjacent to source
-- **TypeScript strict mode** — `tsconfig.base.json` at root
-- **React 18 + Ink 5** for interactive rendering
+- **TypeScript strict mode** — shared configs in `packages/typescript-config`
+- **React 19 + Ink 8** for interactive rendering
 - **`conf`** for local auth token storage
 
 ## Global Flags
