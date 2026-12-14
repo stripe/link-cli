@@ -21,6 +21,15 @@ export { HoldingsResource } from './resources/holdings';
 export { InsightsResource } from './resources/insights';
 export * from './resources/interfaces';
 export { decodeMppChallenges } from './resources/mpp';
+export type {
+  CreatePresentationOptions,
+  LinkPresentationErrorCode,
+  PresentationHolderKey,
+} from './resources/presentation';
+export {
+  createPresentation,
+  LinkPresentationError,
+} from './resources/presentation';
 export { getDuplicateSpendRequest } from './resources/spend-request';
 export { TaxLotsResource } from './resources/tax-lots';
 export * from './types/index';
