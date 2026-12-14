@@ -115,6 +115,40 @@ describe('ResourceFactory', () => {
       expect(token).toBe('at_refreshed');
       expect(mockAuth.refreshToken).toHaveBeenCalledWith('rt_env');
     });
+
+    it('keeps the refreshed token and refreshes again with the rotated refresh token', async () => {
+      const mockAuth = createMockAuthResource();
+      const factory = new ResourceFactory({
+        envAccessToken: 'at_env',
+        envRefreshToken: 'rt_env',
+        authResource: mockAuth,
+      });
+      const provider = factory.getAccessTokenProvider();
+
+      await provider({ forceRefresh: true });
+      expect(await provider()).toBe('at_refreshed');
+
+      await provider({ forceRefresh: true });
+      expect(mockAuth.refreshToken).toHaveBeenNthCalledWith(2, 'rt_refreshed');
+    });
+
+    it('shares one refresh between concurrent forced refreshes', async () => {
+      const mockAuth = createMockAuthResource();
+      const factory = new ResourceFactory({
+        envAccessToken: 'at_env',
+        envRefreshToken: 'rt_env',
+        authResource: mockAuth,
+      });
+      const provider = factory.getAccessTokenProvider();
+
+      const tokens = await Promise.all([
+        provider({ forceRefresh: true }),
+        provider({ forceRefresh: true }),
+      ]);
+
+      expect(tokens).toEqual(['at_refreshed', 'at_refreshed']);
+      expect(mockAuth.refreshToken).toHaveBeenCalledTimes(1);
+    });
   });
   it('fetches and sanitizes holdings through the shared SDK client', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(
