@@ -4,6 +4,7 @@ import {
   buildAuthorizationDetails,
   parseAuthorizationDetails,
 } from '../../auth/authorization-details';
+import { isDeadSessionError } from '../../auth/errors';
 import { computeMergedAccess } from '../../auth/merge-access';
 import { normalizeScopeInput } from '../../auth/scopes';
 import {
@@ -307,12 +308,27 @@ export function createAuthCli(
           }
           yield alreadyLoggedIn;
           return;
-        } catch {
-          // Session not usable — fall through to full re-auth below
+        } catch (error) {
+          // Only discard the stored session when Link has definitively rejected
+          // the refresh token. Any other failure (network, 5xx, 429, unknown)
+          // means the session may still be valid, so leave it untouched and
+          // let the caller retry rather than disconnecting the device.
+          if (!isDeadSessionError(error)) {
+            return c.error({
+              code: 'AUTH_REFRESH_FAILED',
+              message:
+                'Could not verify the existing Link session, so it was left unchanged. Retry `link-cli auth login` later. To discard the session and start over, run `link-cli auth logout` first.',
+            });
+          }
         }
       }
 
-      await maybeRevokeAndClearAuth(authResource, storage);
+      // Never revoke here: the stored refresh token is either absent or already
+      // rejected by Link, so revoking could only disconnect a session the user
+      // didn't ask to end (#621). Clear local state so the new device
+      // authorization isn't short-circuited by dead credentials.
+      storage.clearTokens();
+      storage.clearPendingDeviceAuth();
 
       if (!c.agent && !c.formatExplicit) {
         return renderInteractive(

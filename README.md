@@ -433,6 +433,12 @@ session. `auth login` stops with an "already logged in" message when a valid
 session exists; `auth upgrade` merges the requested access with the current
 `scope` and `authorization_details` and starts approval for the superset.
 
+`auth login` never revokes the stored session. If Link has rejected it (for
+example, it was revoked or has expired), `auth login` discards the local
+credentials and starts a new login. If the session can't be checked (for
+example, a network error or a temporary server error), `auth login` exits with
+`AUTH_REFRESH_FAILED` and leaves the credentials unchanged so you can retry.
+
 If there is no valid session, `auth upgrade` warns and continues with only the
 requested access. An existing session remains valid during approval and is
 replaced only after the new grant is approved, so abandoning the approval leaves

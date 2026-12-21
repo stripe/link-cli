@@ -4708,10 +4708,43 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       expect(next.until).toContain('authenticated');
     });
 
-    it('revokes existing session before starting new login when refresh fails', async () => {
-      setResponseForUrl('/device/token', 401, { error: 'invalid_grant' });
+    // #621: a failed refresh must never trigger /device/revoke from login.
+    // Link-rejected sessions are cleared locally; anything else is left alone.
+    for (const [status, code] of [
+      [401, 'invalid_grant'],
+      [400, 'invalid_grant'],
+      [400, 'invalid_token'],
+    ] as const) {
+      it(`starts a new login without revoking when refresh fails with ${status} ${code}`, async () => {
+        setResponseForUrl('/device/token', status, { error: code });
+        setResponseForUrl('/device/revoke', 200, 'ok');
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+
+        const result = await runProdCli(
+          'auth',
+          'login',
+          '--client-name',
+          'New Agent',
+          '--json',
+        );
+
+        expect(result.exitCode).toBe(0);
+        const output = parseJson(result.stdout) as Record<string, unknown>[];
+        expect(output[0].verification_url).toBeDefined();
+        expect(
+          requests.find((r) => r.url.includes('/device/revoke')),
+        ).toBeUndefined();
+        expect(
+          requests.find((r) => r.url.includes('/device/code')),
+        ).toBeDefined();
+        expect(storage.getTokens()).toBeNull();
+      });
+    }
+
+    it('does not revoke when refresh is rejected and starting the new login fails', async () => {
+      setResponseForUrl('/device/token', 400, { error: 'invalid_grant' });
       setResponseForUrl('/device/revoke', 200, 'ok');
-      setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+      setResponseForUrl('/device/code', 400, { error: 'invalid_request' });
 
       const result = await runProdCli(
         'auth',
@@ -4721,22 +4754,50 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         '--json',
       );
 
-      expect(result.exitCode).toBe(0);
-      const revokeRequest = requests.find((r) =>
-        r.url.includes('/device/revoke'),
-      );
-      expect(revokeRequest).toBeDefined();
-      expect(revokeRequest?.method).toBe('POST');
-      const params = new URLSearchParams(revokeRequest?.body);
-      expect(params.get('token')).toBe(PROD_AUTH_TOKENS.refresh_token);
+      expect(result.exitCode).toBe(1);
+      expect(
+        requests.find((r) => r.url.includes('/device/revoke')),
+      ).toBeUndefined();
     });
 
-    it('proceeds with login even if revoke fails', async () => {
-      setResponseForUrl('/device/token', 401, { error: 'invalid_grant' });
-      setResponseForUrl('/device/revoke', 500, { error: 'server_error' });
-      setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+    for (const [status, body] of [
+      [500, { error: 'server_error' }],
+      [503, 'unavailable'],
+      [429, { error: 'rate_limited' }],
+      [400, { error: 'invalid_request' }],
+    ] as const) {
+      it(`leaves the session untouched when refresh fails with ${status}`, async () => {
+        setResponseForUrl('/device/token', status, body);
+        setResponseForUrl('/device/revoke', 200, 'ok');
+        setResponseForUrl('/device/code', 200, DEVICE_CODE_RESPONSE);
+        const before = storage.getTokens();
 
-      const result = await runProdCli(
+        const result = await runProdCli(
+          'auth',
+          'login',
+          '--client-name',
+          'New Agent',
+          '--json',
+        );
+
+        expect(result.exitCode).toBe(1);
+        expect(result.stdout + result.stderr).toContain('AUTH_REFRESH_FAILED');
+        expect(
+          requests.find((r) => r.url.includes('/device/revoke')),
+        ).toBeUndefined();
+        expect(
+          requests.find((r) => r.url.includes('/device/code')),
+        ).toBeUndefined();
+        expect(storage.getTokens()).toEqual(before);
+      });
+    }
+
+    it('leaves the session untouched when the auth server is unreachable', async () => {
+      const before = storage.getTokens();
+
+      // Port 1 on loopback refuses connections, producing a transport error.
+      const result = await runProdCliWithEnv(
+        { LINK_AUTH_BASE_URL: 'http://127.0.0.1:1' },
         'auth',
         'login',
         '--client-name',
@@ -4744,9 +4805,9 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         '--json',
       );
 
-      expect(result.exitCode).toBe(0);
-      const output = parseJson(result.stdout) as Record<string, unknown>[];
-      expect(output[0].verification_url).toBeDefined();
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout + result.stderr).toContain('AUTH_REFRESH_FAILED');
+      expect(storage.getTokens()).toEqual(before);
     });
 
     it('skips revoke when not previously authenticated', async () => {
