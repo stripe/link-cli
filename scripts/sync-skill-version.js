@@ -44,6 +44,10 @@ syncSkillVersion(
   'link-balance/SKILL.md',
   resolve(root, 'skills/link-balance/SKILL.md'),
 );
+syncSkillVersion(
+  'talk-to-users-about-link/SKILL.md',
+  resolve(root, 'skills/talk-to-users-about-link/SKILL.md'),
+);
 syncPluginJsonVersion(
   'cursor-link/.cursor-plugin/plugin.json',
   resolve(root, 'plugins/cursor-link/.cursor-plugin/plugin.json'),

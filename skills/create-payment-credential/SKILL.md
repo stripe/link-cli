@@ -27,6 +27,8 @@ user-invocable: true
 
 Use [Link](https://link.com) to get secure payment credentials from a Link wallet for one-time purchases and recurring payments.
 
+Before you talk to the user about Link or a purchase, load the `talk-to-users-about-link` skill. It covers what to call Link, which terms to use with users, and what to tell them before approval and after every purchase.
+
 The CLI can produce three credential types:
 - A card (PAN) for use with a standard web checkout form. The card returned will be use either an agentic token (Visa Intelligent Commerce, Mastercard AgentPay, or American Express ACE) or a single-use virtual card issued by Stripe. 
 - A Shared Payment Token (SPT) when the seller is in the Stripe Network and accepts payments programmatically (for example with Machine Payment Protocols).
