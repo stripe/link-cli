@@ -356,7 +356,7 @@ describe('serve command security', () => {
     },
   );
 
-  it('serves investment command skills without an experimental variable', async () => {
+  it('serves investment command skills', async () => {
     const res = await request('/.well-known/skills/index.json');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('application/json');

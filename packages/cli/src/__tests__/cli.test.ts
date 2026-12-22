@@ -3263,7 +3263,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
   };
 
   describe('investment discovery', () => {
-    it('exposes commands and schemas without an experimental variable', async () => {
+    it('exposes investment commands and schemas', async () => {
       for (const args of [['--help'], ['--schema'], ['--llms-full']]) {
         const result = await runProdCli(...args);
         expect(result.exitCode, args.join(' ')).toBe(0);
