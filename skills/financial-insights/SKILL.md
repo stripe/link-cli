@@ -36,6 +36,8 @@ Use this skill to answer questions about a user’s Link-connected financial dat
 - Basic summaries derived from the user’s financial data
 - Available precomputed insights about purchase patterns and preferences
 
+**Disclaimer:** This skill provides financial data and summaries for information only. It does not provide investment or tax advice.
+
 All commands are read-only. They do not move money, initiate payments, modify accounts, or expose payment credentials.
 
 ## Safety and privacy
