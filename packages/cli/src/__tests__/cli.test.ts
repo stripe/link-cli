@@ -2359,6 +2359,11 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       it.skipIf(process.platform === 'win32')(
         'handles human TTY implicit and explicit formats without Ink',
         async () => {
+          setResponseForUrl('/@stripe%2Flink-cli', 200, {
+            name: '@stripe/link-cli',
+            'dist-tags': { latest: CLI_VERSION },
+            versions: { [CLI_VERSION]: { version: CLI_VERSION } },
+          });
           setNextResponse(200, {
             ...BASE_REQUEST,
             status: 'requires_action',
@@ -2385,6 +2390,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
                   LINK_AUTH_BASE_URL: `http://127.0.0.1:${serverPort}`,
                   LINK_AUTH_FILE: TEST_AUTH_FILE,
                   XDG_DATA_HOME: '/tmp/link-cli-test-empty',
+                  npm_config_registry: `http://127.0.0.1:${serverPort}`,
                 },
                 timeout: CLI_TIMEOUT_MS,
               });
@@ -2407,13 +2413,21 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           expect(implicit.stdout).toContain(
             'Use --next-action with --format json',
           );
-          expect(requests).toHaveLength(0);
+          expect(
+            requests.filter((request) =>
+              request.url.startsWith('/spend_requests/'),
+            ),
+          ).toHaveLength(0);
           const explicit = await runTty(true);
           expect(explicit.exitCode).toBe(0);
           expect(parseJson(explicit.stdout)).toEqual([
             { next_action: nextAction },
           ]);
-          expect(requests).toHaveLength(1);
+          expect(
+            requests.filter((request) =>
+              request.url.startsWith('/spend_requests/'),
+            ),
+          ).toHaveLength(1);
         },
       );
     });
@@ -4227,6 +4241,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         'read_external_transactions',
         'read_link_transactions',
         'read_source_details',
+        'read_holdings',
       ]);
     });
 
@@ -4386,6 +4401,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         'read_external_transactions',
         'read_link_transactions',
         'read_source_details',
+        'read_holdings',
       ]);
     });
 
