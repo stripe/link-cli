@@ -94,6 +94,40 @@ describe('ucp catalog search component', () => {
     });
   });
 
+  it('formats IDR prices with two decimals on products and variants', async () => {
+    const repo = makeResource({
+      searchCatalog: vi.fn(async () => ({
+        data: [
+          { sku: 'sku_idr', title: 'Kopi', price: 1000050, currency: 'idr' },
+          {
+            name: 'Teh',
+            variants: [
+              {
+                merchant_sku: 'sku_idr_variant',
+                price: { amount: 2500075, currency: 'IDR' },
+              },
+            ],
+          },
+        ],
+        total_count: 2,
+      })),
+    });
+
+    const { lastFrame } = render(
+      <CatalogSearch
+        repository={repo}
+        params={{ query: 'kopi' }}
+        onComplete={() => {}}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      const frame = lastFrame();
+      expect(frame).toMatch(/IDR\s10,000\.50/);
+      expect(frame).toMatch(/IDR\s25,000\.75/);
+    });
+  });
+
   it('falls back to sku_id/name when a product uses the legacy demo shape', async () => {
     const repo = makeResource({
       searchCatalog: vi.fn(async () => ({
