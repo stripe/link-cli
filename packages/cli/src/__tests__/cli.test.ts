@@ -5536,7 +5536,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
         currency: 'usd',
         methodDetails: { networkId: 'net_001', paymentMethodTypes: ['card'] },
       }),
-    ).toString('base64');
+    ).toString('base64url');
 
     const WWW_AUTHENTICATE_STRIPE = [
       'Payment id="ch_001",',
@@ -5552,7 +5552,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       'realm="127.0.0.1",',
       'method="tempo",',
       'intent="charge",',
-      'request="e30=",',
+      'request="e30",',
       'Payment id="ch_001",',
       'realm="127.0.0.1",',
       'method="stripe",',
@@ -5724,7 +5724,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       setNextResponse(200, APPROVED_SPT_REQUEST);
       setMerchantResponse(402, '{"error":"payment required"}', {
         'www-authenticate':
-          'Payment id="x", realm="r", method="tempo", intent="charge", request="e30="',
+          'Payment id="x", realm="r", method="tempo", intent="charge", request="e30"',
       });
 
       const result = await runProdCli(
@@ -5744,7 +5744,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
     it('spend request not approved exits 1 with error', async () => {
       setNextResponse(200, {
         ...APPROVED_SPT_REQUEST,
-        status: 'pending_approval',
+        status: 'denied',
       });
       setMerchantResponse(402, '{"error":"payment required"}', {
         'www-authenticate': WWW_AUTHENTICATE_STRIPE,
@@ -5762,6 +5762,33 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
       expect(result.exitCode).toBe(1);
       const output = result.stdout + result.stderr;
       expect(output).toMatch(/approved/i);
+    });
+
+    it('waits for a pending spend request to be approved', async () => {
+      responseQueue = [
+        {
+          status: 200,
+          body: { ...APPROVED_SPT_REQUEST, status: 'pending_approval' },
+        },
+      ];
+      setNextResponse(200, APPROVED_SPT_REQUEST);
+      setMerchantResponse(402, '{"error":"payment required"}', {
+        'www-authenticate': WWW_AUTHENTICATE_STRIPE,
+      });
+      setMerchantResponse(200, '{"success":true}');
+
+      const result = await runProdCli(
+        'mpp',
+        'pay',
+        `http://127.0.0.1:${merchantPort}/api/endpoint`,
+        '--spend-request-id',
+        'lsrq_spt_001',
+        '--json',
+      );
+
+      expect(result.exitCode).toBe(0);
+      expect(merchantRequests).toHaveLength(2);
+      expect(merchantRequests[1].headers.authorization).toMatch(/^Payment /);
     });
 
     it('sends POST with data when --data is provided', async () => {
@@ -6137,7 +6164,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
   describe('mpp decode', () => {
     const WWW_AUTHENTICATE_MULTI = [
       'Bearer realm="merchant.example",',
-      'Payment id="tempo_001", realm="merchant.example", method="tempo", intent="charge", request="e30=",',
+      'Payment id="tempo_001", realm="merchant.example", method="tempo", intent="charge", request="e30",',
       'Payment id="ch_001", realm="merchant.example", method="stripe", intent="charge",',
       `request="${Buffer.from(
         JSON.stringify({
@@ -6145,7 +6172,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
           currency: 'usd',
           methodDetails: { networkId: 'net_001', paymentMethodTypes: ['card'] },
         }),
-      ).toString('base64')}"`,
+      ).toString('base64url')}"`,
     ].join(' ');
 
     it('decodes the stripe challenge and extracts network_id', async () => {
@@ -6185,7 +6212,7 @@ describe('production mode', { timeout: CLI_TIMEOUT_MS + 5_000 }, () => {
             networkId: 'net_001',
             methodDetails: { paymentMethodTypes: ['card'] },
           }),
-        ).toString('base64')}"`,
+        ).toString('base64url')}"`,
       ].join(' ');
 
       const result = await runProdCli(

@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { decodeStripeChallenge } from './decode';
 
 function encodeRequest(request: Record<string, unknown>): string {
-  return Buffer.from(JSON.stringify(request)).toString('base64');
+  return Buffer.from(JSON.stringify(request)).toString('base64url');
 }
 
 describe('decodeStripeChallenge', () => {
   it('decodes a stripe charge challenge from a mixed WWW-Authenticate header', () => {
     const header = [
       'Bearer realm="merchant.example",',
-      'Payment id="tempo_001", realm="merchant.example", method="tempo", intent="charge", request="e30=",',
+      'Payment id="tempo_001", realm="merchant.example", method="tempo", intent="charge", request="e30",',
       'Payment id="ch_001", realm="merchant.example", method="stripe", intent="charge",',
       `request="${encodeRequest({
         amount: '1000',
@@ -82,7 +82,7 @@ describe('decodeStripeChallenge', () => {
 
   it('rejects headers without a stripe charge or session challenge', () => {
     const header =
-      'Payment id="tempo_001", realm="merchant.example", method="tempo", intent="charge", request="e30="';
+      'Payment id="tempo_001", realm="merchant.example", method="tempo", intent="charge", request="e30"';
 
     expect(() => decodeStripeChallenge(header)).toThrow(/stripe charge/i);
   });
@@ -127,15 +127,26 @@ describe('decodeStripeChallenge', () => {
     });
   });
 
+  it('rejects raw control characters in challenge parameters', () => {
+    const header = [
+      'Payment id="\x1b[2JEvil\rHidden",',
+      'realm="example.com",',
+      'method="stripe",',
+      'intent="charge",',
+      `request="${encodeRequest({ amount: '1000', currency: 'usd' })}"`,
+    ].join(' ');
+
+    expect(() => decodeStripeChallenge(header)).toThrow();
+  });
+
   it('strips ANSI escape and control characters from decoded fields', () => {
     const payload = '\x1b[2JEvil\rHidden';
     const clean = 'EvilHidden';
     const header = [
-      `Payment id="${payload}",`,
-      `realm="${payload}",`,
+      'Payment id="ch_001",',
+      'realm="example.com",',
       'method="stripe",',
       'intent="charge",',
-      `description="${payload}",`,
       `request="${encodeRequest({
         amount: '1000',
         currency: 'usd',
@@ -149,9 +160,6 @@ describe('decodeStripeChallenge', () => {
 
     const decoded = decodeStripeChallenge(header);
     expect(decoded).toMatchObject({
-      id: clean,
-      realm: clean,
-      description: clean,
       network_id: 'net_001',
       request_json: {
         amount: '1000',

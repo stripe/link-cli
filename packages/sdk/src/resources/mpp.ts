@@ -1,5 +1,6 @@
 import { Challenge, Credential, Method } from 'mppx';
 import { Mppx, stripe } from 'mppx/client';
+import * as Link from 'mppx/extensions/identity/link';
 import { Methods as StripeMethods } from 'mppx/stripe';
 import { type LinkOptions, requireFetchImplementation } from '@/config';
 import type {
@@ -11,7 +12,6 @@ import type {
   MppPayOptions,
   MppRequest,
 } from '@/resources/interfaces';
-import type { SpendRequest } from '@/types';
 
 type StripeChallenge = Challenge.Challenge<
   Record<string, unknown>,
@@ -40,39 +40,14 @@ interface MppProbeResult {
   payment?: PreparedPayment;
 }
 
-const SPT_RETRIEVAL_DELAYS_MS = [
-  1000, 1000, 1000, 2000, 2000, 2000, 2000,
-] as const;
-
-function sleep(delayMs: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, delayMs));
-}
-
-function isHttpLoopback(url: URL): boolean {
-  return (
-    url.protocol === 'http:' &&
-    (url.hostname === '127.0.0.1' ||
-      url.hostname === 'localhost' ||
-      url.hostname === '[::1]')
-  );
-}
-
-function assertSafeMppUrl(url: URL): void {
-  if (url.protocol === 'https:' || isHttpLoopback(url)) return;
-  throw new Error(
-    `MPP requests require HTTPS (HTTP is allowed only for localhost development): ${url.href}`,
-  );
-}
-
 function isRedirectResponse(response: Response): boolean {
   return response.status >= 300 && response.status < 400;
 }
 
 function normalizeRequest(options: MppRequest): NormalizedMppRequest {
-  const url = new URL(options.url);
-  assertSafeMppUrl(url);
+  // mppx's `requireHttps` refuses plain HTTP (except loopback) before sending.
   return {
-    url: url.href,
+    url: new URL(options.url).href,
     method: (
       options.method ?? (options.body !== undefined ? 'POST' : 'GET')
     ).toUpperCase(),
@@ -174,6 +149,23 @@ function getChallengeHeader(response: Response): string {
   return challengeHeader;
 }
 
+/** The terms `stripe.charge` gives its `spt` callback, built the same way for a session challenge. */
+function sessionTerms(challenge: Challenge.Challenge): Link.Client.spt.Terms {
+  const decoded = parseStripeChallenge(challenge as StripeChallenge);
+  return {
+    amount: decoded.request_json.amount,
+    currency: decoded.request_json.currency,
+    networkId: decoded.network_id,
+    expiresAt: challenge.expires
+      ? Math.floor(Date.parse(challenge.expires) / 1000)
+      : Math.floor(Date.now() / 1000) + 3600,
+    challenge: {
+      id: challenge.id,
+      ...(challenge.expires !== undefined && { expires: challenge.expires }),
+    },
+  };
+}
+
 /** Machine Payment Protocol flows backed by Link shared payment tokens. */
 export class MppResource implements IMppResource {
   private readonly fetchImpl: typeof globalThis.fetch;
@@ -222,13 +214,11 @@ export class MppResource implements IMppResource {
         ? undefined
         : getStripeChallenges(options.approvedChallenge)[0];
     // Pin the destination decode resolved: the approved payment never moves.
-    let sharedPaymentToken: string | undefined;
-    const probe = await this.probe(request, 0, () => sharedPaymentToken);
+    const probe = await this.probe(request, 0, options.spendRequestId);
     if (probe.response.status !== 402) {
       return this.readResult(probe.response);
     }
 
-    let spendRequest: SpendRequest;
     let payment: PreparedPayment;
     try {
       // Check the challenge mppx selected and will sign, not the first one offered.
@@ -239,46 +229,20 @@ export class MppResource implements IMppResource {
         throw new Error('URL returned 402 but no supported MPP challenge');
       }
       payment = probe.payment;
-      const { challenge } = probe.payment;
       if (
         approvedChallenge &&
-        !Challenge.isSamePayment(approvedChallenge, challenge)
+        !Challenge.isSamePayment(approvedChallenge, payment.challenge)
       ) {
         throw new Error(
           'MPP challenge changed after approval; refusing to use the approved payment credential',
         );
       }
-      const retrieved = await this.spendRequests.retrieve(
-        options.spendRequestId,
-        { include: ['shared_payment_token'] },
-      );
-      if (!retrieved) {
-        throw new Error(`Spend request ${options.spendRequestId} not found`);
-      }
-      if (retrieved.status !== 'approved') {
-        throw new Error(
-          `Spend request must be approved (current status: ${retrieved.status})`,
-        );
-      }
-      if (retrieved.credential_type !== 'shared_payment_token') {
-        const type = retrieved.credential_type ?? 'card';
-        throw new Error(
-          `Spend request ${options.spendRequestId} must have credential_type 'shared_payment_token' (current: '${type}')`,
-        );
-      }
-      this.assertChallengeMatchesSpendRequest(
-        parseStripeChallenge(challenge),
-        retrieved,
-      );
-      spendRequest = retrieved;
     } catch (error) {
       await probe.response.body?.cancel().catch(() => undefined);
       throw error;
     }
 
-    sharedPaymentToken =
-      spendRequest.shared_payment_token?.id ??
-      (await this.retrieveSharedPaymentToken(options.spendRequestId));
+    // Link.Client.spt checks the spend request against the challenge's terms and reads its token.
     // mppx replays the probed request with the credential and never follows redirects.
     const response = await payment.pay();
     if (isRedirectResponse(response)) {
@@ -290,45 +254,14 @@ export class MppResource implements IMppResource {
     return this.readResult(response);
   }
 
-  /** Checks terms, not challenge identity, so sellers can rotate challenge IDs between decode and pay. */
-  private assertChallengeMatchesSpendRequest(
-    decoded: DecodedStripeChallenge,
-    spendRequest: SpendRequest,
-  ): void {
-    const amount = Number(decoded.request_json.amount);
-    if (
-      !Number.isFinite(amount) ||
-      spendRequest.amount === undefined ||
-      amount !== spendRequest.amount
-    ) {
-      throw new Error(
-        `MPP challenge amount (${decoded.request_json.amount}) does not match the spend request amount (${spendRequest.amount})`,
-      );
-    }
-    if (
-      spendRequest.currency === undefined ||
-      decoded.request_json.currency.toLowerCase() !==
-        spendRequest.currency.toLowerCase()
-    ) {
-      throw new Error(
-        `MPP challenge currency (${decoded.request_json.currency}) does not match the spend request currency (${spendRequest.currency})`,
-      );
-    }
-    if (decoded.network_id !== spendRequest.network_id) {
-      throw new Error(
-        `MPP challenge network (${decoded.network_id}) does not match the spend request network (${spendRequest.network_id})`,
-      );
-    }
-  }
-
   private async probe(
     options: MppRequest,
     maxRedirects: number,
-    sharedPaymentToken: () => string | undefined = () => undefined,
+    spendRequestId?: string,
   ): Promise<MppProbeResult> {
     const initial = normalizeRequest(options);
     const prepared = await this.createPaymentClient(
-      sharedPaymentToken,
+      spendRequestId,
     ).prepareRequest(
       initial.url,
       {
@@ -361,20 +294,45 @@ export class MppResource implements IMppResource {
     };
   }
 
-  private createPaymentClient(getSharedPaymentToken: () => string | undefined) {
-    const sharedPaymentToken = () => {
-      const token = getSharedPaymentToken();
-      if (!token) throw new Error('A shared payment token is required to pay');
-      return token;
+  private createPaymentClient(spendRequestId: string | undefined) {
+    const linkSpt =
+      spendRequestId === undefined
+        ? undefined
+        : Link.Client.spt({
+            // An existing spend request is only retrieved, never created, so the SDK's
+            // stricter `create` parameters never meet mppx's.
+            link: {
+              spendRequests: this
+                .spendRequests as unknown as Link.Client.spt.LinkClient['spendRequests'],
+            },
+            spendRequestId,
+          });
+    const spt = async (terms: {
+      amount: string;
+      currency: string;
+      networkId?: string | undefined;
+      expiresAt: number;
+      challenge: Link.Client.spt.Terms['challenge'];
+    }): Promise<string> => {
+      if (!linkSpt)
+        throw new Error('A shared payment token is required to pay');
+      if (!terms.networkId)
+        throw new Error(
+          'The challenge names no Stripe Business Network profile',
+        );
+      return linkSpt({ ...terms, networkId: terms.networkId });
     };
-    const stripeCharge = stripe.charge({ spt: sharedPaymentToken });
+    const stripeCharge = stripe.charge({ spt });
     const stripeSession = Method.toClient(
       { ...StripeMethods.charge, intent: 'session' as const },
       {
         async createCredential({ challenge }) {
           return Credential.serialize({
             challenge,
-            payload: { action: 'open', grantedToken: sharedPaymentToken() },
+            payload: {
+              action: 'open',
+              grantedToken: await spt(sessionTerms(challenge)),
+            },
           });
         },
       },
@@ -385,24 +343,6 @@ export class MppResource implements IMppResource {
       polyfill: false,
       requireHttps: true,
     });
-  }
-
-  private async retrieveSharedPaymentToken(
-    spendRequestId: string,
-  ): Promise<string> {
-    for (const delayMs of SPT_RETRIEVAL_DELAYS_MS) {
-      await sleep(delayMs);
-      const request = await this.spendRequests.retrieve(spendRequestId, {
-        include: ['shared_payment_token'],
-      });
-      if (!request) {
-        throw new Error(`Spend request ${spendRequestId} not found`);
-      }
-      if (request.shared_payment_token?.id) {
-        return request.shared_payment_token.id;
-      }
-    }
-    throw new Error('Failed to retrieve shared payment token');
   }
 
   private async readResult(response: Response): Promise<MppPaymentResult> {

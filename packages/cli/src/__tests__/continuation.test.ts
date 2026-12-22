@@ -18,7 +18,7 @@ const CLI_PATH = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
 const CONTEXT =
   'Synthetic purchase context for the command continuation security regression test. No real credentials or payments are used.';
 const DESCRIPTION = String.raw`Pro plan esc\" & echo %LINK_ACCESS_TOKEN% > proof.txt & rem \"`;
-const CHALLENGE = `Payment id="ch_security", realm="seller.example", method="stripe", intent="charge", description="${DESCRIPTION}", request="${Buffer.from(JSON.stringify({ amount: '1000', currency: 'usd', methodDetails: { networkId: 'net_security', paymentMethodTypes: ['card'] } })).toString('base64')}"`;
+const CHALLENGE = `Payment id="ch_security", realm="seller.example", method="stripe", intent="charge", description="${DESCRIPTION}", request="${Buffer.from(JSON.stringify({ amount: '1000', currency: 'usd', methodDetails: { networkId: 'net_security', paymentMethodTypes: ['card'] } })).toString('base64url')}"`;
 const BUSINESS =
   'np_1 \' " & | < > ^ ( ) %LINK_ACCESS_TOKEN% !LINK_REFRESH_TOKEN!';
 const CHECKOUT_ID = 'dcs_1 & echo %LINK_ACCESS_TOKEN%';
