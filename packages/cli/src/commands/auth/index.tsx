@@ -219,15 +219,10 @@ export function createAuthCli(
   getUpdateInfo?: UpdateInfoProvider,
   authStorage?: CliAuthStorage,
   envAccessToken?: string,
-  experimentalInvestments = false,
 ) {
-  const { loginOptions, upgradeOptions } = createAuthOptions(
-    experimentalInvestments,
-  );
+  const { loginOptions, upgradeOptions } = createAuthOptions();
   const financialInsightsSourceActions: readonly SourceAction[] =
-    experimentalInvestments
-      ? [...DEFAULT_FINANCIAL_INSIGHTS_SOURCE_ACTIONS, 'read_holdings']
-      : DEFAULT_FINANCIAL_INSIGHTS_SOURCE_ACTIONS;
+    DEFAULT_FINANCIAL_INSIGHTS_SOURCE_ACTIONS;
   const storage = authStorage ?? defaultStorage;
   const cli = Cli.create('auth', {
     description: 'Authentication commands',

@@ -2,15 +2,16 @@ import { Cli, z } from 'incur';
 import { describe, expect, it } from 'vitest';
 import { createAuthOptions } from '../schema';
 
-const publicActions = [
+const sourceActions = [
   'read_balances',
   'read_external_transactions',
   'read_link_transactions',
   'read_source_details',
+  'read_holdings',
 ];
 
-describe.each([false, true])('auth schemas with investments %s', (enabled) => {
-  const schemas = createAuthOptions(enabled);
+describe('auth schemas', () => {
+  const schemas = createAuthOptions();
 
   it.each(['loginOptions', 'upgradeOptions'] as const)(
     'accepts explicit holdings but rejects unknown actions in %s',
@@ -22,9 +23,7 @@ describe.each([false, true])('auth schemas with investments %s', (enabled) => {
       const invalid = schema.safeParse({ sourceActions: ['read_unknown'] });
       expect(invalid.success).toBe(false);
       if (!invalid.success) {
-        expect(
-          JSON.stringify(invalid.error.issues).includes('read_holdings'),
-        ).toBe(enabled);
+        expect(JSON.stringify(invalid.error.issues)).toContain('read_holdings');
       }
       const cli = Cli.create('test', {
         options: schema,
@@ -45,7 +44,7 @@ describe.each([false, true])('auth schemas with investments %s', (enabled) => {
   );
 
   it.each(['loginOptions', 'upgradeOptions'] as const)(
-    'advertises only the selected actions in %s array items',
+    'advertises source actions in %s array items',
     (name) => {
       const schema = z.toJSONSchema(schemas[name]);
       const actions = schema.properties?.sourceActions;
@@ -53,10 +52,10 @@ describe.each([false, true])('auth schemas with investments %s', (enabled) => {
         type: 'array',
         items: {
           type: 'string',
-          enum: [...publicActions, ...(enabled ? ['read_holdings'] : [])],
+          enum: sourceActions,
         },
       });
-      expect(JSON.stringify(schema).includes('read_holdings')).toBe(enabled);
+      expect(JSON.stringify(schema)).toContain('read_holdings');
     },
   );
 });

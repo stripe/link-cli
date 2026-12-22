@@ -17,7 +17,7 @@ export function createHoldingsCli(
   envAccessToken?: string,
 ) {
   const cli = Cli.create('holdings', {
-    description: '[beta] Read cached investment holdings for a Link source',
+    description: 'Read stored investment holdings for a Link source',
   });
   cli.command('list', {
     description:
