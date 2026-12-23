@@ -1,11 +1,8 @@
 import { z } from 'zod';
-import type { LinkOptions } from '@/config';
-import { BaseResource } from '@/resources/base';
-import type {
-  ITaxLotsResource,
-  ListTaxLotsParams,
-} from '@/resources/interfaces';
-import type { TaxLotsPage } from '@/types/index';
+import type { LinkOptions } from '../config.js';
+import type { TaxLotsPage } from '../types/index.js';
+import { BaseResource } from './base.js';
+import type { ITaxLotsResource, ListTaxLotsParams } from './interfaces.js';
 
 const taxLotsPageSchema = z.looseObject({
   data: z.array(

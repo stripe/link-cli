@@ -1,14 +1,14 @@
 import { z } from 'zod';
-import type { LinkOptions } from '@/config';
-import { BaseResource } from '@/resources/base';
-import type {
-  ITransactionsResource,
-  ListTransactionsParams,
-} from '@/resources/interfaces';
+import type { LinkOptions } from '../config.js';
 import {
   INVESTMENT_TRANSACTION_TYPES,
   type TransactionsPage,
-} from '@/types/index';
+} from '../types/index.js';
+import { BaseResource } from './base.js';
+import type {
+  ITransactionsResource,
+  ListTransactionsParams,
+} from './interfaces.js';
 
 const transactionSchema = z.looseObject({
   id: z.string(),
