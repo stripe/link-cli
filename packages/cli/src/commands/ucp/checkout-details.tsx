@@ -1,6 +1,6 @@
 import type { UcpCheckout } from '@stripe/link-sdk';
 import { Box, Text } from 'ink';
-import { formatAmount } from '../../utils/format-amount';
+import { formatLinkAmount } from '../../utils/format-amount';
 import { asRecords, checkoutMessages, textField } from './checkout-messages';
 
 export function CheckoutMessages({ checkout }: { checkout: UcpCheckout }) {
@@ -167,7 +167,7 @@ export function CheckoutFulfillment({ checkout }: { checkout: UcpCheckout }) {
                         {textField(option?.title) ? `: ${option?.title}` : ''}{' '}
                         (ID: {optionId})
                         {amount !== undefined
-                          ? ` — ${formatAmount(amount, checkout.currency ?? 'usd')}`
+                          ? ` — ${formatLinkAmount(amount, checkout.currency ?? 'usd')}`
                           : ''}
                       </>
                     ) : (

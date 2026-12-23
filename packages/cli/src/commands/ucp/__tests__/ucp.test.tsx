@@ -9,6 +9,7 @@ import { sanitizeResource } from '../../../utils/resource-factory';
 import { CatalogSearch } from '../catalog-search';
 import { CheckoutComplete } from '../checkout-complete';
 import { CheckoutCreate } from '../checkout-create';
+import { CheckoutSummary } from '../checkout-summary';
 
 afterEach(cleanup);
 
@@ -321,6 +322,66 @@ describe('ucp checkout summary currency formatting', () => {
       expect(frame).not.toContain('$10.00');
     });
   });
+
+  it.each([
+    [500, 'isk', 'ISK\u00a05.00'],
+    [500, 'ugx', 'UGX\u00a05.00'],
+    [1000050, 'idr', 'IDR\u00a010,000.50'],
+    [1000, 'jpy', '¥1,000'],
+    [1000, 'kwd', 'KWD\u00a01.000'],
+  ])(
+    'formats %d %s as %s in every checkout amount',
+    (amount, currency, expected) => {
+      const { lastFrame } = render(
+        <CheckoutSummary
+          checkout={{
+            id: 'checkout_1',
+            currency,
+            totals: [
+              { type: 'total', amount },
+              { type: 'subtotal', amount },
+              { type: 'fulfillment', amount },
+            ],
+            line_items: [
+              {
+                id: 'line_1',
+                item: { id: 'sku_1' },
+                quantity: 1,
+                totals: [{ type: 'total', amount }],
+              },
+            ],
+            fulfillment: {
+              methods: [
+                {
+                  id: 'method_1',
+                  type: 'shipping',
+                  groups: [
+                    {
+                      id: 'group_1',
+                      selected_option_id: 'option_1',
+                      options: [
+                        {
+                          id: 'option_1',
+                          title: 'Standard',
+                          totals: [{ type: 'total', amount }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          }}
+        />,
+      );
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain(`Total: ${expected}`);
+      expect(frame).toContain(`Subtotal: ${expected}`);
+      expect(frame).toContain(`Shipping: ${expected}`);
+      expect(frame).toContain(`sku_1 ×1  ${expected}`);
+      expect(frame).toContain(`(ID: option_1) — ${expected}`);
+    },
+  );
 });
 
 describe('ucp checkout complete component', () => {
