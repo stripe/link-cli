@@ -1,5 +1,32 @@
 # @stripe/link-cli
 
+## 1.8.0
+
+### Minor Changes
+
+- e3d5325: Add investment data support to financial insights in the CLI and TypeScript SDK.
+  
+  - Add SDK resources for holdings and tax lots, source category filtering, investment balances, transaction details, and structured permission errors.
+  - Show investment categories, balances, and transaction details in existing CLI views.
+  - Add CLI `holdings list` and `tax-lots list` commands with explicit pagination and permission upgrade guidance. Tax lots also support purchase-date filters.
+- f31bc3c: Add experimental spend request buffers for tips and price changes.
+  
+  - Add `--buffer-amount` to `spend-request create` and `spend-request update`, and show the buffer in interactive output.
+  - Add `buffer_amount` to create and update params, and `buffer_amount` and `buffer_source` to spend request responses, in the TypeScript, Go, and Python SDKs.
+  - The API accepts `buffer_amount` only when it is enabled for the account.
+
+### Patch Changes
+
+- 959af4d: `auth login` no longer revokes the existing session before a new login succeeds (#621).
+  
+  - When Link rejects the stored session (`invalid_grant` or `invalid_token`), `auth login` clears the local credentials without revoking them and starts a new login.
+  - When the session can't be checked (network error, 5xx, 429, or another error), `auth login` exits with `AUTH_REFRESH_FAILED` and leaves the stored credentials unchanged.
+- 6641d24: Format Link API amounts and UCP catalog search prices with Stripe's decimal rules so ISK, UGX, HUF, IDR, COP and other two decimal currencies no longer display 100 times too large.
+- c3dc3de: Use mppx's `Challenge.isSamePayment`, `stripe.charge({ spt })` and `requireHttps` for MPP payments instead of local copies.
+  
+  `mpp decode` reads the network only from `methodDetails.networkId`, the field mppx signs, so it no longer accepts challenges that `mpp pay` rejects.
+- 1e2d0da: Clarify that UCP checkout retrieve and update accept positional checkout IDs as well as `--id`. Update the README examples to use positional IDs consistently.
+
 ## 1.7.1
 
 ### Patch Changes
