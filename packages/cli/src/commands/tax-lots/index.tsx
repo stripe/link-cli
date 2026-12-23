@@ -17,7 +17,7 @@ export function createTaxLotsCli(
   envAccessToken?: string,
 ) {
   const cli = Cli.create('tax-lots', {
-    description: '[beta] Read cached investment tax lots for a holding',
+    description: 'Read stored investment tax lots for a holding',
   });
   cli.command('list', {
     description:

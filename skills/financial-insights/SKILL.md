@@ -31,9 +31,12 @@ Use this skill to answer questions about a user’s Link-connected financial dat
 - Recent transactions
 - Spending patterns
 - Account balances
-- Linked wallet sources
+- Linked wallet sources and investment account categories
+- Investment holdings and tax lots
 - Basic summaries derived from the user’s financial data
 - Available precomputed insights about purchase patterns and preferences
+
+**Disclaimer:** This skill provides financial data and summaries for information only. It does not provide investment or tax advice.
 
 All commands are read-only. They do not move money, initiate payments, modify accounts, or expose payment credentials.
 
@@ -57,7 +60,9 @@ link-cli auth status --format json
 
 When present, inspect `authorization_details` in the response for entries with `type: "source"` and the required actions. The field may be absent when the token endpoint did not return authorization details or when authentication comes from `LINK_ACCESS_TOKEN`; in that case, run only the minimum data command needed and handle a permission error as described below.
 
-For a new connection, `auth login` requests the `userinfo:read` and `payment_methods.agentic` scopes and all four financial-insights source actions by default. The user must approve the connection; this request does not retrieve any financial data. If the user wants payment-only access, use `--no-financial-insights`. If they do not want the default payment scope, use `--no-agentic-payments`. If they want a narrower set of financial-data actions, pass only the desired `--source-actions` flags or `--authorization-detail` entries; either replaces the default. Do not combine either with an explicit `--financial-insights` or `--no-financial-insights` flag. An explicit `--scope` replaces the default scopes.
+For a new connection, `auth login` requests the `userinfo:read` and `payment_methods.agentic` scopes. It also requests all five financial-insights source actions. The user must approve the connection. This request does not retrieve financial data.
+
+For payment-only access, use `--no-financial-insights`. To omit the default payment scope, use `--no-agentic-payments`. For fewer financial-data actions, pass only the needed `--source-actions` flags or `--authorization-detail` entries. Either option replaces the default actions. Do not combine them with `--financial-insights` or `--no-financial-insights`. An explicit `--scope` replaces the default scopes.
 
 If the user is already authenticated but an action needed for their financial-data request is missing, use `auth upgrade` with only that missing action instead of `auth login`. `auth upgrade` preserves the current session while the user approves the additional access and replaces it only after approval succeeds. Do not upgrade access solely for an optional insight during a purchase.
 
@@ -69,6 +74,7 @@ The financial-insights source actions are:
 - Transactions imported from bank connections: `read_external_transactions`
 - Account balances: `read_balances`
 - Data source details and descriptions: `read_source_details`. This action is broadly useful, for example if you will ever need to tie a transaction or balance to a particular account name.
+- Stored investment holdings and tax lots: `read_holdings`.
 - Pre-computed aggregations: all of the above.
 
 
@@ -97,6 +103,16 @@ link-cli auth upgrade \
   --format json
 ```
 
+If an existing connection lacks `read_holdings`, request it before reading holdings or tax lots. If source discovery also lacks `read_source_details`, request that action too. The user must approve the added access.
+
+```bash
+link-cli auth upgrade \
+  --source-actions read_holdings \
+  --format json
+```
+
+Add `--source-actions read_source_details` to the same command when source discovery also needs approval.
+
 Replace `<your-agent-name>` with a clear name for the agent or application. Present the returned `verification_url` to the user, then follow the response's `_next` instruction or poll with:
 
 ```bash
@@ -116,6 +132,11 @@ Use the smallest command set that answers the user’s question.
 | Recent purchases, merchants, spend, transaction history, income, deposits, subscriptions | `link-cli transactions list` |
 | Current available balance, account balance, cash position | `link-cli balances list` |
 | Connected accounts, cards, banks, wallet sources, source metadata | `link-cli sources list` |
+| Investment accounts in the wallet | `link-cli sources list --category investment` |
+| Holdings for an investment source | `link-cli holdings list --source <source_id>` |
+| Tax lots for a holding | `link-cli tax-lots list --holding <holding_id>` |
+
+`sources list --category` filters sources by category. Holdings and tax-lot commands read stored data. They do not start a collection. A pending-data or collection-failure response does not mean the account has no holdings. Handle the response before reporting an empty result.
 
 Examples:
 
@@ -282,7 +303,7 @@ When summarizing sources:
 
 ## Pagination
 
-All three list commands support the same pagination flags:
+Transactions, balances, sources, holdings, and tax lots support the same pagination flags:
 
 | Flag | Description |
 |---|---|
@@ -297,6 +318,8 @@ JSON responses contain a `data` array and may contain `has_more`. They do not pr
 | `transactions list` | Final transaction's `id`. |
 | `balances list` | Final balance's `source_id`. |
 | `sources list` | Final source's `id`. |
+| `holdings list` | Final holding's `id`. |
+| `tax-lots list` | Final tax lot's `id`. |
 
 For example:
 
@@ -350,7 +373,7 @@ Do:
 
 - Use read-only commands.
 - Authenticate before retrieval.
-- Use the four-action default for a new login unless the user opts out or chooses narrower access.
+- Use the five-action default for a new login unless the user opts out or chooses narrower access.
 - Use `--format json` for parsing.
 - Retrieve only the data needed.
 - Summarize clearly and note limitations.

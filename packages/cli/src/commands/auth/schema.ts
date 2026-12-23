@@ -1,19 +1,15 @@
 import { z } from 'incur';
-import { PUBLIC_SOURCE_ACTIONS, SOURCE_ACTIONS } from '../../auth/types';
+import { SOURCE_ACTIONS } from '../../auth/types';
 
-export function createAuthOptions(experimentalInvestments = false) {
-  const advertisedSourceActions = experimentalInvestments
-    ? SOURCE_ACTIONS
-    : PUBLIC_SOURCE_ACTIONS;
-  const sourceActionsDescription = advertisedSourceActions.join(', ');
+export function createAuthOptions() {
+  const sourceActionsDescription = SOURCE_ACTIONS.join(', ');
   const sourceAction = z
     .string()
-    // A custom issue keeps hidden enum values out of CLI validation details.
     .refine((value) => SOURCE_ACTIONS.some((action) => action === value), {
       error: `Source action must be one of: ${sourceActionsDescription}.`,
     })
     .pipe(z.enum(SOURCE_ACTIONS))
-    .meta({ type: 'string', enum: [...advertisedSourceActions] });
+    .meta({ type: 'string', enum: [...SOURCE_ACTIONS] });
 
   const accessOptions = z.object({
     clientName: z

@@ -1,17 +1,13 @@
 import { z } from 'incur';
 
-export function createListOptions(experimentalInvestments = false) {
+export function createListOptions() {
   return z.object({
-    ...(experimentalInvestments
-      ? {
-          category: z
-            .string()
-            .optional()
-            .describe(
-              'Filter by source category, such as investment. The API validates category values.',
-            ),
-        }
-      : {}),
+    category: z
+      .string()
+      .optional()
+      .describe(
+        'Filter by source category, such as investment. The API validates category values.',
+      ),
     limit: z.coerce
       .number()
       .int()

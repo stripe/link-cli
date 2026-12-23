@@ -117,8 +117,8 @@ link-cli auth login
 You receive a verification URL and a short phrase. Visit the URL, 
 log in to your Link account, and enter the phrase to approve the connection.
 
-By default, login requests the `userinfo:read` and `payment_methods.agentic` 
-scopes plus the four financial-insights source actions. To leave out financial data access, 
+By default, login requests the `userinfo:read` and `payment_methods.agentic`
+scopes plus five financial-insights source actions. To leave out financial data access,
 use `--no-financial-insights`; to leave out payment access, use `--no-agentic-payments`.
 
 ### Retrieve user info
@@ -266,9 +266,11 @@ Financial Insights provides connections to bank accounts, and can also provide p
 
 ### Login
 
-To access financial insights, the agent must request four financial-insights source actions:
-`read_link_transactions`, `read_external_transactions`, `read_balances`, and
-`read_source_details`. By default, Link CLI login will request these for you:
+By default, Link CLI login requests five financial-insights source actions:
+`read_link_transactions`, `read_external_transactions`, `read_balances`,
+`read_source_details`, and `read_holdings`.
+
+Run:
 
 ```bash
 link-cli auth login
@@ -277,7 +279,7 @@ link-cli auth login
 Use `--no-agentic-payments` for a login without the agent payment scope. To
 request a narrower set of financial-data actions, pass the desired
 `--source-actions` flags or `--authorization-detail` entries; either replaces
-the four-action default. Don't combine either option with an explicit
+the five-action default. Don't combine either option with an explicit
 `--financial-insights` or `--no-financial-insights` flag. An explicit `--scope`
 replaces the default scopes. If already authenticated, use
 `auth upgrade --source-actions <action>` to add only the access needed without

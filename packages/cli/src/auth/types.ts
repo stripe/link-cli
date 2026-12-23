@@ -1,15 +1,10 @@
 import type { JsonValue as LinkJsonValue } from '@stripe/link-sdk';
 
-// Keep ordinary discovery separate from supported explicit access requests.
-export const PUBLIC_SOURCE_ACTIONS = [
+export const SOURCE_ACTIONS = [
   'read_balances',
   'read_external_transactions',
   'read_link_transactions',
   'read_source_details',
-] as const;
-
-export const SOURCE_ACTIONS = [
-  ...PUBLIC_SOURCE_ACTIONS,
   'read_holdings',
 ] as const;
 
@@ -22,6 +17,7 @@ export const DEFAULT_FINANCIAL_INSIGHTS_SOURCE_ACTIONS = [
   'read_external_transactions',
   'read_link_transactions',
   'read_source_details',
+  'read_holdings',
 ] as const satisfies readonly SourceAction[];
 
 export interface AuthTokens {
