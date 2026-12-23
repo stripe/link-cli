@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount } from '../format-amount';
+import { formatLinkAmount } from '../format-amount';
 import { formatBuffer } from '../format-buffer';
 
 describe('formatBuffer', () => {
@@ -16,7 +16,7 @@ describe('formatBuffer', () => {
     ).toBe('1500 (manually_set)');
     expect(
       formatBuffer({ buffer_amount: 1300, buffer_source: 'automatic' }, (v) =>
-        formatAmount(v, 'usd'),
+        formatLinkAmount(v, 'usd'),
       ),
     ).toBe('$13.00 (automatic)');
   });

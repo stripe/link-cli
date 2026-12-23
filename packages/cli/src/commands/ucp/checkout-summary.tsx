@@ -1,7 +1,7 @@
 import type { UcpCheckout } from '@stripe/link-sdk';
 import { Box, Text } from 'ink';
 import type React from 'react';
-import { formatAmount as formatCurrencyAmount } from '../../utils/format-amount';
+import { formatLinkAmount } from '../../utils/format-amount';
 import {
   CheckoutBuyer,
   CheckoutFulfillment,
@@ -13,7 +13,7 @@ function formatAmount(
   currency?: string | null,
 ): string {
   if (amount == null) return 'N/A';
-  return formatCurrencyAmount(amount, currency ?? 'usd');
+  return formatLinkAmount(amount, currency ?? 'usd');
 }
 
 interface CheckoutSummaryProps {
