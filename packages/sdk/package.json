@@ -43,7 +43,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsup && tsc --noEmit false --emitDeclarationOnly",
+    "build": "tsup && tsc -p tsconfig.build.json --noEmit false --emitDeclarationOnly",
     "prepack": "pnpm run build",
     "typecheck": "tsc",
     "test": "vitest run"
