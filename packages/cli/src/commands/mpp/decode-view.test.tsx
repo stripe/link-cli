@@ -7,7 +7,7 @@ const ESCAPE_PAYLOAD = '\x1b[2JEvil\rHidden';
 const CLEAN_TEXT = 'EvilHidden';
 
 function encodeRequest(request: Record<string, unknown>): string {
-  return Buffer.from(JSON.stringify(request)).toString('base64');
+  return Buffer.from(JSON.stringify(request)).toString('base64url');
 }
 
 describe('DecodeChallengeView', () => {
@@ -16,8 +16,8 @@ describe('DecodeChallengeView', () => {
     // at the decode.ts boundary, so render the real decoded output rather than
     // a hand-built object.
     const header = [
-      `Payment id="${ESCAPE_PAYLOAD}",`,
-      `realm="${ESCAPE_PAYLOAD}",`,
+      'Payment id="ch_001",',
+      'realm="example.com",',
       'method="stripe",',
       'intent="charge",',
       `request="${encodeRequest({

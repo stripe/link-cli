@@ -90,7 +90,7 @@ describe('decodeMppChallenges', () => {
     ]);
     expect(() =>
       decodeMppChallenges(
-        'Payment id="x", realm="r", method="tempo", intent="charge", request="e30="',
+        'Payment id="x", realm="r", method="tempo", intent="charge", request="e30"',
       ),
     ).toThrow(/stripe charge or session/);
   });
@@ -144,7 +144,7 @@ describe('MppResource#decode', () => {
     const fetch = vi.fn();
     await expect(
       resource(fetch).decode({ url: 'http://merchant.example/pay' }),
-    ).rejects.toThrow(/require HTTPS/);
+    ).rejects.toThrow(/HTTPS is required/);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -431,24 +431,45 @@ describe('MppResource#pay', () => {
           { url: 'https://merchant.example/pay' },
           { spendRequestId: 'lsrq_123' },
         ),
-      ).rejects.toThrow(/does not match/);
+      ).rejects.toThrow(/but the challenge asks for/);
       expect(fetch).toHaveBeenCalledTimes(1);
     },
   );
 
-  it('refuses to pay a spend request that is not approved', async () => {
+  it('refuses to pay a spend request that was denied', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(challengeResponse());
-    const retrieve = vi.fn().mockResolvedValue({
-      id: 'lsrq_123',
-      status: 'pending_approval',
-      credential_type: 'shared_payment_token',
-    });
+    const retrieve = vi
+      .fn()
+      .mockResolvedValue(approvedSpendRequest({ status: 'denied' }));
     await expect(
       resource(fetch, { retrieve } as unknown as ISpendRequestResource).pay(
         { url: 'https://merchant.example/pay' },
         { spendRequestId: 'lsrq_123' },
       ),
-    ).rejects.toThrow(/must be approved/);
+    ).rejects.toThrow(/is denied, not approved/);
+  });
+
+  it('waits for a pending spend request to be approved', async () => {
+    vi.useFakeTimers();
+    const retrieve = vi
+      .fn()
+      .mockResolvedValueOnce(
+        approvedSpendRequest({ status: 'pending_approval' }),
+      )
+      .mockResolvedValue(approvedSpendRequest());
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(challengeResponse())
+      .mockResolvedValueOnce(new Response('paid'));
+    const promise = resource(fetch, {
+      retrieve,
+    } as unknown as ISpendRequestResource).pay(
+      { url: 'https://merchant.example/pay' },
+      { spendRequestId: 'lsrq_123' },
+    );
+    await vi.runAllTimersAsync();
+    await expect(promise).resolves.toMatchObject({ body: 'paid' });
+    expect(retrieve.mock.calls.length).toBeGreaterThan(1);
   });
 
   it('retrieves an approved spend request and waits for SPT propagation', async () => {
@@ -458,17 +479,10 @@ describe('MppResource#pay', () => {
       .mockResolvedValueOnce(
         approvedSpendRequest({ shared_payment_token: undefined }),
       )
-      .mockResolvedValueOnce({
-        id: 'lsrq_123',
-        status: 'approved',
-        credential_type: 'shared_payment_token',
-      })
-      .mockResolvedValueOnce({
-        id: 'lsrq_123',
-        status: 'approved',
-        credential_type: 'shared_payment_token',
-        shared_payment_token: { id: 'spt_test_123' },
-      });
+      .mockResolvedValueOnce(
+        approvedSpendRequest({ shared_payment_token: undefined }),
+      )
+      .mockResolvedValueOnce(approvedSpendRequest());
     const spendRequests = { retrieve } as unknown as ISpendRequestResource;
     const fetch = vi
       .fn()
