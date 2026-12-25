@@ -1,18 +1,12 @@
 #!/usr/bin/env node
 
-// Refresh the create-payment-credential skill whenever the CLI is (re)installed
-// or upgraded via npm. Delegates to the openclaw `skills` CLI so the skill file
-// stays in sync with the installed CLI version. Must never fail the install.
-
+// Refresh release-local skills without downloading an installer or repo content.
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-const REPO = 'stripe/link-cli';
-
-function run() {
-  // Skip when running from the source monorepo (dev `pnpm install`). Installed
-  // copies live under node_modules; the dev tree does not.
+async function run() {
+  // Source checkouts do not have a built CLI during dependency installation.
   if (!fileURLToPath(import.meta.url).includes('node_modules')) {
     return;
   }
@@ -21,30 +15,44 @@ function run() {
     return;
   }
 
-  process.stdout.write(
-    'link-cli: refreshing the create-payment-credential skill…\n',
+  const { clearSkillInstallFailure, recordSkillInstallFailure } = await import(
+    './dist/utils/skill-install-status.js'
   );
 
+  process.stdout.write('link-cli: refreshing bundled agent skills…\n');
+
   const result = spawnSync(
-    'npx',
-    ['--yes', 'skills', 'add', REPO, '-g', '-y'],
+    process.execPath,
+    [fileURLToPath(new URL('./dist/cli.js', import.meta.url)), 'skills', 'add'],
     {
-      stdio: 'inherit',
+      cwd: fileURLToPath(new URL('.', import.meta.url)),
+      encoding: 'utf8',
       timeout: 60_000,
     },
   );
 
+  process.stdout.write(result.stdout ?? '');
+  process.stderr.write(result.stderr ?? '');
+
   if (result.error || result.status !== 0) {
-    process.stdout.write(
-      `link-cli: skipped skill refresh; run 'npx skills add ${REPO}' manually.\n`,
-    );
+    const message =
+      result.error?.message ||
+      result.stderr ||
+      result.stdout ||
+      `link-cli skills add exited with ${result.signal ?? result.status}`;
+    recordSkillInstallFailure(message.trim());
+    throw new Error(message.trim());
   }
+  clearSkillInstallFailure();
 }
 
 try {
-  run();
-} catch {
-  // Never fail the install.
+  await run();
+} catch (error) {
+  process.stderr.write(
+    `link-cli: skill refresh failed: ${error.message}\nRun 'link-cli skills add' to retry manually.\n`,
+  );
 }
 
+// Skill installation must never prevent installing the CLI itself.
 process.exit(0);
