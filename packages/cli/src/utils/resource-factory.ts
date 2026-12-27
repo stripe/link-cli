@@ -189,6 +189,7 @@ export class ResourceFactory {
       new LinkAuthResource({
         verbose: this.verbose,
         defaultHeaders: this.defaultHeaders,
+        fetch: this.fetch,
       }),
     );
 

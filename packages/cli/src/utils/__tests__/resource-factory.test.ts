@@ -116,6 +116,32 @@ describe('ResourceFactory', () => {
       expect(mockAuth.refreshToken).toHaveBeenCalledWith('rt_env');
     });
   });
+  it('sends auth requests through the configured fetch', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        access_token: 'at_refreshed',
+        refresh_token: 'rt_refreshed',
+        expires_in: 3600,
+        token_type: 'Bearer',
+      }),
+    );
+    // Without the configured fetch, the request would go out directly.
+    const directFetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('bypassed the configured fetch'));
+
+    try {
+      const factory = new ResourceFactory({ fetch });
+      const tokens = await factory.createAuthResource().refreshToken('rt_old');
+
+      expect(tokens.access_token).toBe('at_refreshed');
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(directFetch).not.toHaveBeenCalled();
+    } finally {
+      directFetch.mockRestore();
+    }
+  });
+
   it('fetches and sanitizes holdings through the shared SDK client', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(
       async () =>
