@@ -37,6 +37,8 @@ Use this skill to answer questions about a user’s Link-connected financial dat
 
 All commands are read-only. They do not move money, initiate payments, modify accounts, or expose payment credentials.
 
+Before you talk to the user about Link or financial insights, load the `talk-to-users-about-link` skill. It covers what to call Link, which terms to use with users, and how to answer their questions about financial insights.
+
 ## Safety and privacy
 
 Do not retrieve financial data until the user is authenticated with the required source actions.
