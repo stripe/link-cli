@@ -10,7 +10,13 @@ const approvalPolicySchema = z.looseObject({
       action: z.string(),
       limits: z.looseObject({
         per_purchase: z.looseObject({
-          amount: z.number().int(),
+          // positive(): a per-purchase limit of 0 or less is nonsensical
+          // (0 = nothing purchasable, negative = inverted limit). The SDK
+          // previously accepted both silently, so an agent reading the policy
+          // to decide whether a use_approval_policy request stays within
+          // limits had no client-side signal that the policy itself was
+          // malformed.
+          amount: z.number().int().positive(),
           currency: z.string(),
         }),
       }),
